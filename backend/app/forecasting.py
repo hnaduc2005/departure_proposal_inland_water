@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .data_policy import enforce_core_model_policy, policy_summary
+from .model_artifacts import resolve_model_artifact
 
 from .gnn_artifact import (
     ENGINE_NAME as GNN_ENGINE_NAME,
@@ -253,7 +254,7 @@ def _predict_lstm(
             f"LSTM supports 1-{LSTM_FORECAST_STEPS} forecast steps, received {steps}"
         )
 
-    runtime = load_lstm_model(model.artifact_path)
+    runtime = load_lstm_model(resolve_model_artifact(model))
     history, stations, cutoff = _lstm_history(db, runtime, now)
     first_target = cutoff + timedelta(minutes=LSTM_STEP_MINUTES)
     predicted_matrix = runtime.predict(history)[:steps]
@@ -384,7 +385,7 @@ def _predict_gnn_lstm(
             f"GNN-LSTM supports 1-{GNN_FORECAST_STEPS} forecast steps, received {steps}"
         )
 
-    runtime = load_gnn_lstm_model(model.artifact_path)
+    runtime = load_gnn_lstm_model(resolve_model_artifact(model))
     x_dynamic, stations, cutoff, feature_end, input_count, diagnostics = _gnn_history(
         db, runtime, now
     )

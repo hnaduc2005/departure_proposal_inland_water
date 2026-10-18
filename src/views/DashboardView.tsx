@@ -64,8 +64,8 @@ export const DashboardView: React.FC = () => {
         </div>
       </div>
 
-      {error && <div className="card" style={{ borderColor: '#FCA5A5', color: '#B91C1C' }}>{error}. Hãy khởi động backend tại cổng 8000.</div>}
-      {readiness?.status === 'degraded' && <div className="card" style={{ borderColor: '#FCD34D', color: '#92400E' }}>Readiness: {readiness.reasons.join('; ') || 'Có thành phần vận hành chưa sẵn sàng'}.</div>}
+      {error && <div className="card" style={{ borderColor: '#FCA5A5', color: '#B91C1C' }}>Không tải được dữ liệu từ máy chủ: {error}.</div>}
+      {readiness?.status === 'degraded' && <div className="card" style={{ borderColor: '#FCD34D', color: '#92400E' }}>Đã kết nối backend; một số thành phần vận hành chưa sẵn sàng: {readiness.reasons.join('; ') || 'Đang kiểm tra dữ liệu và mô hình'}.</div>}
       {readiness?.input_configuration.advisory_only && <div className="card" style={{ borderColor: '#7DD3FC', color: '#075985' }}>Cấu hình tuyến hiện dùng {readiness.input_configuration.research_proxy_waypoints.length} ngưỡng sàng lọc nghiên cứu từ phân vị 5% MRC. Kết quả không thay thế thông báo luồng, khảo sát độ sâu hoặc quyết định của người điều khiển phương tiện.</div>}
 
       <div className="grid-5">

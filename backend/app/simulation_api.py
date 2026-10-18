@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .config import DATA_DIR
 from .database import get_db
 from .data_policy import policy_summary
+from .model_artifacts import resolve_model_artifact
 from .forecasting import _lstm_history
 from .gnn_runtime import load_gnn_lstm_model, build_online_dynamic_features
 from .lstm_runtime import ENGINE_NAME as LSTM_ENGINE_NAME, load_lstm_model
@@ -370,8 +371,8 @@ def _run_route_gnn(
     if not route_model.artifact_path or not lstm_model.artifact_path:
         raise HTTPException(409, "Model LSTM/GNN chưa có artifact để chạy")
     try:
-        route_runtime = load_route_gnn_model(route_model.artifact_path)
-        lstm_runtime = load_lstm_model(lstm_model.artifact_path)
+        route_runtime = load_route_gnn_model(resolve_model_artifact(route_model))
+        lstm_runtime = load_lstm_model(resolve_model_artifact(lstm_model))
         latest_observed_at = db.scalar(
             select(func.max(Observation.observed_at)).where(
                 Observation.station_id.in_(lstm_runtime.station_ids)
@@ -862,7 +863,7 @@ def run(scenario_id: uuid.UUID, request: SimulationRequest, db: Session = Depend
     if not model or not model.artifact_path or model.engine != "torch_gnn_lstm_v1":
         raise HTTPException(422, "Chọn model GNN–LSTM core đã huấn luyện và import")
     try:
-        runtime = load_gnn_lstm_model(model.artifact_path)
+        runtime = load_gnn_lstm_model(resolve_model_artifact(model))
         if request.water_source == "historical":
             x, cutoff, diagnostics = historical_input(runtime, HISTORICAL_SOURCE, request.as_of, simulation_mode=True)
         else:

@@ -16,6 +16,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session, selectinload
 
 from .config import MODEL_DIR, config
+from .model_artifacts import resolve_model_artifact
 from .database import SessionLocal, create_schema, engine, get_db, require_schema
 from .decisions import run_decision
 from .forecasting import ensure_utc
@@ -383,11 +384,11 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
             if active_model.engine == GNN_ENGINE_NAME:
                 if not active_model.artifact_path:
                     raise GnnRuntimeError("artifact path is missing")
-                load_gnn_lstm_model(active_model.artifact_path)
+                load_gnn_lstm_model(resolve_model_artifact(active_model, model_dir=MODEL_DIR))
             elif active_model.engine == LSTM_ENGINE_NAME:
                 if not active_model.artifact_path:
                     raise LstmArtifactError("artifact path is missing")
-                load_lstm_model(active_model.artifact_path)
+                load_lstm_model(resolve_model_artifact(active_model, model_dir=MODEL_DIR))
             elif active_model.engine != "builtin_seasonal_trend":
                 raise RuntimeError(f"unsupported engine {active_model.engine!r}")
             model_check = {
@@ -954,7 +955,7 @@ async def import_model(
         engine=engine_name,
         status="registered",
         active=False,
-        artifact_path=str(artifact_path),
+        artifact_path=artifact_path.name,
         manifest_json=json.dumps(manifest, ensure_ascii=False),
         dataset_version=str(dataset_version) if dataset_version is not None else None,
         input_window_steps=input_window_steps,
@@ -1007,7 +1008,7 @@ def activate_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
         if not model.artifact_path:
             raise HTTPException(status_code=409, detail="GNN-LSTM model artifact is missing")
         try:
-            load_gnn_lstm_model(model.artifact_path)
+            load_gnn_lstm_model(resolve_model_artifact(model, model_dir=MODEL_DIR))
         except (GnnRuntimeError, OSError, ValueError) as exc:
             raise HTTPException(
                 status_code=409,
@@ -1022,7 +1023,7 @@ def activate_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
         if not model.artifact_path:
             raise HTTPException(status_code=409, detail="Route GNN artifact is missing")
         try:
-            load_route_gnn_model(model.artifact_path)
+            load_route_gnn_model(resolve_model_artifact(model, model_dir=MODEL_DIR))
         except (RouteGnnArtifactError, RouteGnnRuntimeError, OSError, ValueError) as exc:
             raise HTTPException(
                 status_code=409,
@@ -1037,7 +1038,7 @@ def activate_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
         if not model.artifact_path:
             raise HTTPException(status_code=409, detail="LSTM model artifact is missing")
         try:
-            load_lstm_model(model.artifact_path)
+            load_lstm_model(resolve_model_artifact(model, model_dir=MODEL_DIR))
         except (LstmArtifactError, OSError, ValueError) as exc:
             raise HTTPException(
                 status_code=409,

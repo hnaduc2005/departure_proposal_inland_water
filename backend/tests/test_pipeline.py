@@ -378,7 +378,8 @@ def test_lstm_artifact_accepts_sequential_serialization_of_supported_contract():
     assert manifest["architecture"]["model_class"] == "Sequential"
 
 
-def test_lstm_model_runs_synchronized_five_station_forecast(session_factory):
+@pytest.mark.parametrize("legacy_windows_path", [False, True])
+def test_lstm_model_runs_synchronized_five_station_forecast(session_factory, legacy_windows_path):
     now = floor_to_step(utc_now())
     with session_factory() as db:
         baseline = db.get(ModelVersion, "baseline_temporal_v1")
@@ -393,7 +394,11 @@ def test_lstm_model_runs_synchronized_five_station_forecast(session_factory):
                 engine=LSTM_ENGINE_NAME,
                 status="operational",
                 active=True,
-                artifact_path=str(_lstm_artifact_path()),
+                artifact_path=(
+                    r"Z:\old-app\backend\data\models\pytest-lstm-v1.zip"
+                    if legacy_windows_path else str(_lstm_artifact_path())
+                ),
+                manifest_json=json.dumps(inspect_lstm_artifact(_lstm_artifact_path())),
                 dataset_version="1.0.0",
                 input_window_steps=288,
                 forecast_horizon_steps=96,
