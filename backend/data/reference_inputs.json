@@ -1,0 +1,94 @@
+{
+  "schema_version": "reference-inputs-v1.0",
+  "updated_at_utc": "2026-08-26",
+  "scope": "Cấu hình đầu vào có truy xuất nguồn cho hệ thống nghiên cứu dự báo mực nước và hỗ trợ quyết định đường thủy ĐBSCL.",
+  "station_catalog": {
+    "coordinates_and_series": {
+      "source": "Mekong River Commission Data Portal",
+      "url": "https://portal.mrcmekong.org/time-series/water-level",
+      "api_documentation": "https://data-services.mrcmekong.org/",
+      "sampling_interval_minutes": 15,
+      "stations": [
+        {"id": "tc", "code": "19803.0", "name": "Tân Châu", "latitude": 10.80062008, "longitude": 105.2480164, "series_id": "c27f981e158745a292dbdb5217f41921"},
+        {"id": "cd", "code": "39801.0", "name": "Châu Đốc", "latitude": 10.7052803, "longitude": 105.1335068, "series_id": "b9ac7c5068b54fa6b5ad5b59383467a6"},
+        {"id": "vn", "code": "980601.0", "name": "Vàm Nao", "latitude": 10.57865047, "longitude": 105.3633728, "series_id": "c050e7a2cc244f778ed036b272b8a34a"},
+        {"id": "mt", "code": "19804.0", "name": "Mỹ Thuận", "latitude": 10.27532005, "longitude": 105.9263229, "series_id": "198f5577f90641f0b885b76070d5fc00"},
+        {"id": "ct", "code": "39803.0", "name": "Cần Thơ", "latitude": 10.05288889, "longitude": 105.7871389, "series_id": "5c74b82aeece4e8194f06dc61199b9a5"}
+      ],
+      "caveat": "MRC cảnh báo dữ liệu telemetry có thể có khoảng trống; pipeline phải giữ quality mask và kiểm tra độ mới."
+    },
+    "flood_warning_levels": {
+      "source": "Quyết định 05/2020/QĐ-TTg, Phụ lục I",
+      "url": "https://congbao.chinhphu.vn/van-ban/quyet-dinh-so-05-2020-qd-ttg-30609/29770.htm",
+      "effective_from": "2020-03-20",
+      "unit": "m",
+      "values": {
+        "tc": [3.5, 4.0, 4.5],
+        "cd": [3.0, 3.5, 4.0],
+        "vn": [2.5, 2.9, 3.3],
+        "mt": [1.6, 1.7, 1.8],
+        "ct": [1.8, 1.9, 2.0]
+      },
+      "caveat": "Đây là cấp báo động lũ, không phải ngưỡng mực nước an toàn chạy tàu."
+    }
+  },
+  "vessel_reference_profiles": {
+    "dimension_source": {
+      "title": "Cambodia's Regional Connectivity: Unlocking the Full Potential of Transport Corridors, Table 2.4",
+      "publisher": "World Bank",
+      "year": 2024,
+      "url": "https://documents1.worldbank.org/curated/en/099111924101028412/pdf/P179285-55ca4541-af7d-4aa7-8462-30e86b67cff9.pdf"
+    },
+    "speed_source": {
+      "title": "Mekong Delta Transport Infrastructure Development Project Beneficiary Impact Assessment",
+      "publisher": "World Bank",
+      "url": "https://documents1.worldbank.org/curated/en/659001594135398778/pdf/Mekong-Delta-Transport-Infrastructure-Development-Project-Beneficiary-Impact-Assessment-Consolidated-Report.pdf",
+      "published_range_kmh": [12, 15]
+    },
+    "profiles": [
+      {"id": "v1", "dwt": 1000, "draft_m": 2.6, "teu": 80, "speed_kmh": 15},
+      {"id": "v2", "dwt": 1500, "draft_m": 3.0, "teu": 120, "speed_kmh": 14},
+      {"id": "v3", "dwt": 2000, "draft_m": 3.8, "teu": 160, "speed_kmh": 13},
+      {"id": "v4", "dwt": 3000, "draft_m": 4.0, "teu": 240, "speed_kmh": 12}
+    ],
+    "research_assumptions": {
+      "minimum_under_keel_clearance_m": 0.3,
+      "draft_selection": "Cận trên của khoảng mớn nước công bố được dùng để sàng lọc bảo thủ.",
+      "caveat": "Chiều dài/chiều rộng để trống vì hai nguồn trên không công bố cho các profile này. Thay profile bằng thông số đăng kiểm thực tế trước khi vận hành."
+    }
+  },
+  "route_low_water_screening": {
+    "basis": "research_proxy",
+    "source": "Mực nước MRC đã QC trong backend/data/processed_gnn",
+    "period_utc": ["2018-04-25", "2026-08-09"],
+    "quantile": 0.05,
+    "method": "Tại trạm dùng phân vị 5% trên quan trắc hợp lệ; ngoài trạm dùng IDW với trọng số 1/d^2 từ năm trạm, cùng công thức với baseline không gian runtime.",
+    "station_statistics": {
+      "tc": {"valid_count": 217490, "p05_m": -0.037},
+      "cd": {"valid_count": 208798, "p05_m": -0.005},
+      "vn": {"valid_count": 206642, "p05_m": -0.098},
+      "mt": {"valid_count": 217733, "p05_m": -0.978},
+      "ct": {"valid_count": 215891, "p05_m": -0.553}
+    },
+    "waypoint_values_m": {
+      "r1": [-0.037, -0.098, -0.21, -0.553],
+      "r2": [-0.005, -0.098, -0.209, -0.978],
+      "r3": [-0.057, -0.978, -0.553]
+    },
+    "caveat": "Các giá trị này chỉ phát hiện điều kiện mực nước thấp bất thường theo lịch sử. Chúng không mô tả độ sâu luồng, không tính được tĩnh không cầu và không chứng nhận hành trình an toàn. Khi có bình đồ độ sâu hoặc thông báo luồng hiện hành, thay bằng constraint_basis=surveyed_bathymetry hoặc official_operational_notice."
+  },
+  "navigation_context": {
+    "technical_class_source": "01/VBHN-BGTVT năm 2022 hợp nhất quy định cấp kỹ thuật đường thủy nội địa",
+    "technical_class_url": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2022/01/01gtvt.pdf",
+    "current_notice_source": "Cục Đường thủy nội địa Việt Nam/Cục Hàng hải và Đường thủy Việt Nam và đơn vị quản lý khu vực",
+    "current_notice_url": "https://viwa-s.gov.vn/thong-tu-so-46-2016-tt-bgtvt-cua-bo-giao-thong-van-tai-quy-dinh-cap-ky-thuat-duong-thuy-noi-dia.html",
+    "rule": "Không suy diễn cao độ đáy từ Copernicus DEM/JRC surface-water. Chỉ kết luận theo độ sâu khi có khảo sát hoặc thông báo luồng cùng hệ cao độ và thời hạn hiệu lực."
+  },
+  "runtime_secrets": {
+    "MRC_DATA_PORTAL_CHART_KEY": {
+      "required_when": "Bất kỳ provider MRC highcharts nào được bật",
+      "storage": "Biến môi trường backend; không lưu trong CSDL hoặc repository",
+      "example": "backend/.env.example"
+    }
+  }
+}

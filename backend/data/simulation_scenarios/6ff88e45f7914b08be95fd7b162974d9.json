@@ -1,0 +1,256 @@
+{
+  "schema_version": "gnn-lstm-core-simulation-v1",
+  "design": {
+    "name": "Kịch bản sông giả lập",
+    "seed": 42,
+    "reference_level_m": 0,
+    "mean_depth_m": 6,
+    "depth_variation_m": 1,
+    "mean_width_m": 500,
+    "width_variation_pct": 15,
+    "length_multiplier": 1.2,
+    "nodes": [],
+    "links": []
+  },
+  "nodes": [
+    {
+      "index": 0,
+      "station_id": "tc",
+      "code": "TAN_CHAU",
+      "name": "Tân Châu",
+      "latitude": 10.80062008,
+      "longitude": 105.2480164,
+      "depth_m": 6.5479,
+      "bottom_elevation_m": -6.5479,
+      "width_m": 490.8318,
+      "coordinate_source": "station_reference",
+      "hydraulic_source": "synthetic"
+    },
+    {
+      "index": 1,
+      "station_id": "cd",
+      "code": "CHAU_DOC",
+      "name": "Châu Đốc",
+      "latitude": 10.7052803,
+      "longitude": 105.1335068,
+      "depth_m": 6.7172,
+      "bottom_elevation_m": -6.7172,
+      "width_m": 529.6052,
+      "coordinate_source": "station_reference",
+      "hydraulic_source": "synthetic"
+    },
+    {
+      "index": 2,
+      "station_id": "vn",
+      "code": "VAM_NAO",
+      "name": "Vàm Nao",
+      "latitude": 10.57865047,
+      "longitude": 105.3633728,
+      "depth_m": 5.1884,
+      "bottom_elevation_m": -5.1884,
+      "width_m": 571.3434,
+      "coordinate_source": "station_reference",
+      "hydraulic_source": "synthetic"
+    },
+    {
+      "index": 3,
+      "station_id": "mt",
+      "code": "MY_THUAN",
+      "name": "Mỹ Thuận",
+      "latitude": 10.27532005,
+      "longitude": 105.9263229,
+      "depth_m": 6.5223,
+      "bottom_elevation_m": -6.5223,
+      "width_m": 542.9096,
+      "coordinate_source": "station_reference",
+      "hydraulic_source": "synthetic"
+    },
+    {
+      "index": 4,
+      "station_id": "ct",
+      "code": "CAN_THO",
+      "name": "Cần Thơ",
+      "latitude": 10.05288889,
+      "longitude": 105.7871389,
+      "depth_m": 5.2562,
+      "bottom_elevation_m": -5.2562,
+      "width_m": 492.5579,
+      "coordinate_source": "station_reference",
+      "hydraulic_source": "synthetic"
+    }
+  ],
+  "edges": [
+    {
+      "source": 0,
+      "target": 2,
+      "length_km": 33.256891,
+      "direction_flag": 1,
+      "reverse_direction_flag": 0,
+      "bottom_difference_m": -1.3595000000000006,
+      "bottom_slope_m_per_km": -0.04087874623080695,
+      "provenance": "synthetic"
+    },
+    {
+      "source": 2,
+      "target": 0,
+      "length_km": 33.256891,
+      "direction_flag": -1,
+      "reverse_direction_flag": 1,
+      "bottom_difference_m": 1.3595000000000006,
+      "bottom_slope_m_per_km": 0.04087874623080695,
+      "provenance": "synthetic"
+    },
+    {
+      "source": 0,
+      "target": 3,
+      "length_km": 113.273441,
+      "direction_flag": 1,
+      "reverse_direction_flag": 0,
+      "bottom_difference_m": -0.025599999999999845,
+      "bottom_slope_m_per_km": -0.0002260017861732971,
+      "provenance": "synthetic"
+    },
+    {
+      "source": 3,
+      "target": 0,
+      "length_km": 113.273441,
+      "direction_flag": -1,
+      "reverse_direction_flag": 1,
+      "bottom_difference_m": 0.025599999999999845,
+      "bottom_slope_m_per_km": 0.0002260017861732971,
+      "provenance": "synthetic"
+    },
+    {
+      "source": 1,
+      "target": 4,
+      "length_km": 122.219905,
+      "direction_flag": 1,
+      "reverse_direction_flag": 0,
+      "bottom_difference_m": -1.4610000000000003,
+      "bottom_slope_m_per_km": -0.01195386300779403,
+      "provenance": "synthetic"
+    },
+    {
+      "source": 4,
+      "target": 1,
+      "length_km": 122.219905,
+      "direction_flag": -1,
+      "reverse_direction_flag": 1,
+      "bottom_difference_m": 1.4610000000000003,
+      "bottom_slope_m_per_km": 0.01195386300779403,
+      "provenance": "synthetic"
+    },
+    {
+      "source": 2,
+      "target": 4,
+      "length_km": 89.534481,
+      "direction_flag": 1,
+      "reverse_direction_flag": 0,
+      "bottom_difference_m": 0.06780000000000008,
+      "bottom_slope_m_per_km": 0.0007572501585682025,
+      "provenance": "synthetic"
+    },
+    {
+      "source": 4,
+      "target": 2,
+      "length_km": 89.534481,
+      "direction_flag": -1,
+      "reverse_direction_flag": 1,
+      "bottom_difference_m": -0.06780000000000008,
+      "bottom_slope_m_per_km": -0.0007572501585682025,
+      "provenance": "synthetic"
+    }
+  ],
+  "simulation_only": true,
+  "station_order": [
+    "TAN_CHAU",
+    "CHAU_DOC",
+    "VAM_NAO",
+    "MY_THUAN",
+    "CAN_THO"
+  ],
+  "features": {
+    "dynamic": "artifact_dynamic_features (35 hoặc 49)",
+    "static": [
+      "latitude_deg",
+      "longitude_deg",
+      "copernicus_dem_elevation_m",
+      "copernicus_dem_slope_deg",
+      "mrc_annual_rainfall_1985_2020",
+      "mrc_annual_runoff_1985_2020",
+      "jrc_permanent_water_fraction_500m_1984_2021",
+      "jrc_distance_to_permanent_water_m_1984_2021",
+      "jrc_effective_water_width_proxy_m_500m_1984_2021",
+      "hydrorivers_reach_length_km",
+      "hydrorivers_distance_downstream_km",
+      "hydrorivers_distance_upstream_km",
+      "hydrorivers_local_catchment_km2",
+      "hydrorivers_upstream_area_km2",
+      "hydrorivers_modelled_long_term_discharge_prior_m3s",
+      "hydrorivers_strahler_order",
+      "hydrorivers_flow_order",
+      "hydrobasins_distance_to_sink_km",
+      "hydrobasins_subbasin_area_km2",
+      "hydrobasins_upstream_area_km2",
+      "hydrobasins_network_order"
+    ],
+    "edge": [
+      "length_km",
+      "direction_flag",
+      "reverse_direction_flag",
+      "source_minus_target_dem_m",
+      "elevation_slope_m_per_km",
+      "hydrologic_source_stream_order",
+      "hydrologic_source_upstream_area_km2",
+      "branch_mainstem_indicator",
+      "hydrorivers_path_length_flag"
+    ],
+    "target": [
+      "water_level_m"
+    ]
+  },
+  "tensor_shapes": {
+    "X_dynamic": [
+      288,
+      5,
+      "artifact_dynamic_features"
+    ],
+    "X_static": [
+      5,
+      21
+    ],
+    "edge_index": [
+      2,
+      8
+    ],
+    "edge_attr": [
+      8,
+      9
+    ],
+    "Y": [
+      96,
+      5
+    ]
+  },
+  "compatible_runtime": {
+    "engine": "torch_gnn_lstm_v1",
+    "input_window_steps": 288,
+    "forecast_horizon_steps": 96,
+    "time_step_minutes": 15,
+    "dynamic_feature_counts": [
+      35,
+      49
+    ],
+    "neutral_fill": true
+  },
+  "notes": [
+    "Mực nước được lấy từ quan trắc, giữ mặt nạ dữ liệu thiếu.",
+    "Cao độ đáy = mực nước tham chiếu − độ sâu thiết kế; cùng hệ cao độ khi tính độ sâu khả dụng.",
+    "Bốn nhánh và cạnh ngược là đồ thị giả định cho truyền thông điệp GNN, không phải khảo sát luồng.",
+    "Các trường mưa, triều, khí tượng bị loại khỏi luồng và được điền trung tính + mask=0 khi mô phỏng.",
+    "Graph giả lập được ánh xạ vào đúng 21 đặc trưng tĩnh và 9 đặc trưng cạnh của model đã train; không cần train lại."
+  ],
+  "content_sha256": "bdfd1821c7a5b6ca2ad60dd05e9d8ad816522e039873a9eaf4b7e2c54b3a37c8",
+  "id": "6ff88e45f7914b08be95fd7b162974d9",
+  "created_at": "2026-09-15T14:56:28.399746+00:00"
+}

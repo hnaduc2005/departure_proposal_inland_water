@@ -1,0 +1,59 @@
+{
+  "name": "Tuyen nghien cuu",
+  "schema_version": "route-profile-v2",
+  "sampling_step_m": 1000.0,
+  "reference_level_m": 0.0,
+  "default_depth_m": 6.0,
+  "default_width_m": 500.0,
+  "default_bottom_slope_m_per_km": 0.0,
+  "flow_direction": "downstream",
+  "manning_n": 0.03,
+  "uncertainty_m": 0.5,
+  "vessel_draft_m": 2.5,
+  "vessel_speed_kmh": 15.0,
+  "under_keel_clearance_m": 0.3,
+  "seed": 20260916,
+  "data_version": "water-level-only-v1",
+  "waypoints": [
+    {
+      "chainage_m": 0.0,
+      "latitude": 10.80062,
+      "longitude": 105.248016,
+      "station_code": "TAN_CHAU",
+      "depth_m": 6.2,
+      "width_m": 520.0
+    },
+    {
+      "chainage_m": 18000.0,
+      "latitude": 10.70528,
+      "longitude": 105.133507,
+      "station_code": "CHAU_DOC",
+      "depth_m": 6.0,
+      "width_m": 500.0
+    },
+    {
+      "chainage_m": 38000.0,
+      "latitude": 10.57865,
+      "longitude": 105.363373,
+      "station_code": "VAM_NAO",
+      "depth_m": 5.8,
+      "width_m": 610.0
+    },
+    {
+      "chainage_m": 105000.0,
+      "latitude": 10.27532,
+      "longitude": 105.926323,
+      "station_code": "MY_THUAN",
+      "depth_m": 5.6,
+      "width_m": 560.0
+    },
+    {
+      "chainage_m": 118000.0,
+      "latitude": 10.052889,
+      "longitude": 105.787139,
+      "station_code": "CAN_THO",
+      "depth_m": 5.9,
+      "width_m": 540.0
+    }
+  ]
+}

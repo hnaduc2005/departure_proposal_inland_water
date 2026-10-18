@@ -1,0 +1,24 @@
+{
+  "schema_version": "notebook02-inputs-v1",
+  "source_file": "historical_water_level.csv",
+  "source_sha256": "d69b514d74e3d10ed3520ef88060ac5038f926ca4f40a7f2647727fcb207a8d4",
+  "water_bundle": "lstm_data_bundle.npz",
+  "route_config": "route_config_assumed.json",
+  "route_units": "route_units_assumed.csv",
+  "route_graph": "route_graph_assumed.npz",
+  "water_shape": [
+    283363,
+    5
+  ],
+  "route": {
+    "node_count": 119,
+    "edge_count": 236,
+    "step_m": 1000.0
+  },
+  "lstm_scaler_source": {
+    "path": "D:\\APP_NCKH\\lstm_5stations_artifacts.zip",
+    "sha256": "ef66910d6ccd668d9846bf84a19163d417f2506940ba68b9d2eeea9c350aba87"
+  },
+  "external_sources_used": [],
+  "assumption_note": "Chainage, depth and width are configured assumptions for model training. Replace with a surveyed polyline/cross-section before operational use."
+}

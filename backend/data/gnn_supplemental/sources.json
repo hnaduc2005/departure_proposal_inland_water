@@ -1,0 +1,346 @@
+{
+  "accessed_at_utc": "2026-08-24",
+  "study_area_bbox_wgs84": [
+    105.05,
+    10.0,
+    106.0,
+    10.86
+  ],
+  "study_stations": [
+    "Tan Chau",
+    "Chau Doc",
+    "Vam Nao",
+    "My Thuan",
+    "Can Tho"
+  ],
+  "sources": [
+    {
+      "id": "mrc_river_wfs",
+      "title": "MRC River_Mekong and River_maintributary WFS layers",
+      "provider": "Mekong River Commission",
+      "data": "Local river-line geometry and river names; segment length is derived locally in the existing CSV.",
+      "spatial_scope": "Lower Mekong Basin; existing CSV is clipped to the five-station study area.",
+      "spatial_resolution": "Vector linework",
+      "temporal_resolution": "Static",
+      "period": "Current published WFS snapshot; source layer does not expose an observation period.",
+      "access_url": "https://geo.mrcmekong.org/geo/mrc/ows?service=WFS&version=1.0.0&request=GetCapabilities",
+      "cost": "Publicly accessible; cite MRC and verify reuse terms for redistribution.",
+      "authentication": "None",
+      "gnn_role": [
+        "Edge geometry",
+        "Edge length",
+        "Station-to-river snapping"
+      ],
+      "necessity": "BAT_BUOC",
+      "status": "Existing in project",
+      "local_files": [
+        "../../../map/toa_do_mang_song_cang_tram_nghien_cuu.csv"
+      ],
+      "caveats": "The line direction is not a reliable flow-direction field; pair this geometry with HydroRIVERS NEXT_DOWN."
+    },
+    {
+      "id": "hydrorivers_v10",
+      "title": "HydroRIVERS v1.0 Asia",
+      "provider": "HydroSHEDS / WWF / McGill University",
+      "data": "Directed next-downstream reach, reach length, distance to outlet/headwater, local and upstream area, stream order, and modelled long-term mean discharge.",
+      "spatial_scope": "Global; Asia package clipped to the study AOI.",
+      "spatial_resolution": "Derived at 15 arc-second (about 500 m); global mean reach length 4.2 km.",
+      "temporal_resolution": "Static",
+      "period": "Mean discharge climatology 1971-2000; geometry is version 1.0.",
+      "access_url": "https://www.hydrosheds.org/products/hydrorivers",
+      "direct_url": "https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_as_shp.zip",
+      "cost": "Free for scientific, educational, and commercial use under the HydroSHEDS license.",
+      "authentication": "None",
+      "gnn_role": [
+        "Directed edge topology",
+        "Reach node features",
+        "Static discharge prior"
+      ],
+      "necessity": "BAT_BUOC",
+      "status": "Downloaded and processed",
+      "local_files": [
+        "raw/hydrorivers/HydroRIVERS_v10_as_shp.zip",
+        "processed/hydrorivers_5stations_aoi.shp",
+        "processed/hydrorivers_graph.npz",
+        "processed/hydrorivers_metadata.json"
+      ],
+      "caveats": "It is a drainage tree and can simplify bifurcating/tidal distributaries in the Mekong Delta; MRC local geometry remains authoritative."
+    },
+    {
+      "id": "hydrobasins_l12_v1c",
+      "title": "HydroBASINS level 12 v1.c Asia",
+      "provider": "HydroSHEDS / WWF / McGill University",
+      "data": "Sub-basin polygons, Pfafstetter IDs, next-downstream basin, distance to sink, sub-basin area, and upstream area.",
+      "spatial_scope": "Global; Asia level-12 package clipped to the study AOI.",
+      "spatial_resolution": "Derived at 15 arc-second; finest standard hierarchy has typical sub-basins around 100 km2 or larger.",
+      "temporal_resolution": "Static",
+      "period": "Version 1.c",
+      "access_url": "https://www.hydrosheds.org/products/hydrobasins",
+      "direct_url": "https://data.hydrosheds.org/file/hydrobasins/standard/hybas_as_lev12_v1c.zip",
+      "cost": "Free for scientific, educational, and commercial use under the HydroSHEDS license.",
+      "authentication": "None",
+      "gnn_role": [
+        "Catchment nodes",
+        "Directed basin edges",
+        "Spatial aggregation unit for rainfall/land cover/soil"
+      ],
+      "necessity": "NEN_CO",
+      "status": "Downloaded and processed",
+      "local_files": [
+        "raw/hydrobasins/hybas_as_lev12_v1c.zip",
+        "processed/hydrobasins_l12_5stations_aoi.shp",
+        "processed/hydrobasins_l12_graph.npz",
+        "processed/hydrobasins_l12_metadata.json"
+      ],
+      "caveats": "Catchment topology is useful for rainfall aggregation but does not replace local distributary-channel connectivity."
+    },
+    {
+      "id": "nasa_power_imerg_daily",
+      "title": "NASA POWER GPM IMERG daily precipitation",
+      "provider": "NASA POWER / NASA GPM",
+      "data": "IMERG_PRECTOT daily precipitation and count of wet half-hour retrievals at all five station coordinates.",
+      "spatial_scope": "Global point API; sampled at five stations.",
+      "spatial_resolution": "0.1 degree (about 10 km)",
+      "temporal_resolution": "Daily UTC",
+      "period": "2001 to near real time; local bundle 2018-04-25 through 2026-08-24.",
+      "access_url": "https://power.larc.nasa.gov/docs/services/api/temporal/daily/",
+      "api_template": "https://power.larc.nasa.gov/api/temporal/daily/point?parameters=IMERG_PRECTOT,IMERG_PRECTOT_COUNT&community=AG&longitude={lon}&latitude={lat}&start={YYYYMMDD}&end={YYYYMMDD}&format=JSON&time-standard=UTC",
+      "cost": "Free",
+      "authentication": "None",
+      "gnn_role": [
+        "Dynamic node feature",
+        "Antecedent rainfall feature"
+      ],
+      "necessity": "NEN_CO",
+      "status": "Downloaded and processed",
+      "local_files": [
+        "raw/rainfall/nasa_power_imerg_daily_tc.json",
+        "processed/rain_imerg_daily.npz",
+        "processed/rainfall_metadata.json"
+      ],
+      "caveats": "POWER mixes IMERG Final and Late near real time; do not use the newest 3.5 months for climate-trend analysis without accounting for the source transition."
+    },
+    {
+      "id": "nasa_power_merra2_hourly",
+      "title": "NASA POWER MERRA-2 / GEOS-IT corrected precipitation",
+      "provider": "NASA POWER / NASA GMAO",
+      "data": "Hourly corrected precipitation rate at all five station coordinates.",
+      "spatial_scope": "Global point API; sampled at five stations.",
+      "spatial_resolution": "0.5 degree latitude by 0.625 degree longitude",
+      "temporal_resolution": "Hourly UTC",
+      "period": "1981 to near real time; local bundle 2018-04-25 through 2026-08-24.",
+      "access_url": "https://power.larc.nasa.gov/docs/services/api/temporal/hourly/",
+      "api_template": "https://power.larc.nasa.gov/api/temporal/hourly/point?parameters=PRECTOTCORR&community=AG&longitude={lon}&latitude={lat}&start={YYYYMMDD}&end={YYYYMMDD}&format=JSON&time-standard=UTC",
+      "cost": "Free",
+      "authentication": "None",
+      "gnn_role": [
+        "Dynamic node feature",
+        "Hourly rainfall lag/rolling-sum feature"
+      ],
+      "necessity": "NEN_CO",
+      "status": "Downloaded, unit-normalized, and processed",
+      "local_files": [
+        "raw/rainfall/nasa_power_merra2_hourly_tc.json",
+        "processed/rain_merra2_hourly.npz",
+        "processed/rainfall_metadata.json"
+      ],
+      "caveats": "The AG response declares mm/day even for hourly samples; the processed bundle divides by 24 to produce mm/hour. Vam Nao and My Thuan resolve to the same native grid series and must not be treated as independent rainfall sensors."
+    },
+    {
+      "id": "nasa_power_hourly_meteorology",
+      "title": "NASA POWER MERRA-2 / GEOS-IT hourly meteorology",
+      "provider": "NASA POWER / NASA GMAO",
+      "data": "Hourly air temperature, relative humidity, surface pressure, 10 m wind speed, and 10 m wind direction at all five station coordinates.",
+      "spatial_scope": "Global point API; sampled at five stations.",
+      "spatial_resolution": "0.5 degree latitude by 0.625 degree longitude",
+      "temporal_resolution": "Hourly UTC",
+      "period": "Local bundle 2018-04-25 through 2026-08-24.",
+      "access_url": "https://power.larc.nasa.gov/docs/services/api/temporal/hourly/",
+      "api_template": "https://power.larc.nasa.gov/api/temporal/hourly/point?parameters=T2M,RH2M,PS,WS10M,WD10M&community=AG&longitude={lon}&latitude={lat}&start={YYYYMMDD}&end={YYYYMMDD}&format=JSON&time-standard=UTC",
+      "cost": "Free",
+      "authentication": "None",
+      "gnn_role": [
+        "Dynamic exogenous node features",
+        "Atmospheric state and short-term pressure-tendency forcing"
+      ],
+      "necessity": "NEN_CO",
+      "status": "Downloaded, quality-checked, and processed",
+      "local_files": [
+        "raw/rainfall/nasa_power_meteorology_hourly_tc_2018.json",
+        "processed/meteorology_power_hourly.npz",
+        "processed/meteorology_power_hourly_metadata.json"
+      ],
+      "caveats": "This is gridded reanalysis/assimilation data rather than an independent in-situ sensor at every station. Nearby stations can resolve to the same grid cell. Model features are delayed by one completed hour; wind direction is encoded as sine/cosine and pressure tendency uses PS(t-1h)-PS(t-4h)."
+    },
+    {
+      "id": "copernicus_dem_glo30",
+      "title": "Copernicus DEM GLO-30 Public",
+      "provider": "Copernicus / European Union / ESA",
+      "data": "Surface elevation and derived local slope.",
+      "spatial_scope": "Global; tile N10E105 contains all five stations.",
+      "spatial_resolution": "30 m (1 arc-second)",
+      "temporal_resolution": "Static",
+      "period": "TanDEM-X acquisitions mainly 2011-2015; 2021 public COG release used locally.",
+      "access_url": "https://registry.opendata.aws/copernicus-dem/",
+      "direct_url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N10_00_E105_00_DEM/Copernicus_DSM_COG_10_N10_00_E105_00_DEM.tif",
+      "cost": "Free with attribution",
+      "authentication": "None for the public AWS bucket",
+      "gnn_role": [
+        "Static node elevation",
+        "Terrain/edge slope"
+      ],
+      "necessity": "NEN_CO",
+      "status": "Downloaded and processed",
+      "local_files": [
+        "raw/dem/Copernicus_DSM_COG_10_N10_00_E105_00_DEM.tif",
+        "processed/copernicus_dem_5stations.tif",
+        "processed/station_spatial_features.npz"
+      ],
+      "caveats": "This is a DSM with flattened water, not river-bed bathymetry. Do not use its elevation as depth or cross-section."
+    },
+    {
+      "id": "jrc_global_surface_water",
+      "title": "JRC Global Surface Water occurrence v1.4",
+      "provider": "European Commission Joint Research Centre / Copernicus Programme",
+      "data": "Frequency of Landsat-observed surface water; used locally to create permanent-water fraction, distance-to-water, and a relative effective-width proxy.",
+      "spatial_scope": "Global; 10 by 10 degree tile 100E-20N contains the study area.",
+      "spatial_resolution": "30 m",
+      "temporal_resolution": "Static aggregate",
+      "period": "1984-2021 for the downloaded v1.4 tile; a 1984-2024 v1.5 product is also published.",
+      "access_url": "https://global-surface-water.appspot.com/download",
+      "direct_url": "https://storage.googleapis.com/global-surface-water/downloads2021/occurrence/occurrence_100E_20Nv1_4_2021.tif",
+      "cost": "Free without restriction of use; attribution EC JRC/Google required.",
+      "authentication": "None",
+      "gnn_role": [
+        "Static node feature",
+        "Relative edge-width/branching proxy"
+      ],
+      "necessity": "TUY_CHON",
+      "status": "Downloaded and processed",
+      "local_files": [
+        "raw/surface_water/occurrence_100E_20Nv1_4_2021.tif",
+        "processed/jrc_water_occurrence_5stations.tif",
+        "processed/station_spatial_features.npz"
+      ],
+      "caveats": "The derived width is a remote-sensing proxy, not a surveyed channel width, depth, or cross-section."
+    },
+    {
+      "id": "ioc_vung_tau_realtime",
+      "title": "IOC Sea Level Monitoring Facility - Vung Tau (vung)",
+      "provider": "UNESCO IOC / VLIZ; station operated with Vietnamese and UHSLC partners",
+      "data": "Nominal one-minute real-time relative sea level from radar, pressure, alternate radar, and encoder sensors.",
+      "spatial_scope": "Vung Tau, Vietnam (10.34 N, 107.071 E)",
+      "spatial_resolution": "Point station",
+      "temporal_resolution": "Nominal 1 minute; local processed series is hourly median.",
+      "period": "Operational; local bundle 2018-04-25 through 2026-08-23.",
+      "access_url": "https://www.ioc-sealevelmonitoring.org/ssc/stationdetails.php?id=SSC-vung",
+      "api_template": "https://www.ioc-sealevelmonitoring.org/service.php?query=data&code=vung&timestart={ISO_MINUTE}&timestop={ISO_MINUTE}&includesensors%5B%5D={sensor}&format=json",
+      "cost": "Free public API",
+      "authentication": "None",
+      "gnn_role": [
+        "Lower-boundary condition",
+        "Dynamic exogenous feature"
+      ],
+      "necessity": "NEN_CO",
+      "status": "Downloaded by month and processed with sensor provenance",
+      "local_files": [
+        "raw/tide/ioc_vung_tau_rad_20180425_20180501.json",
+        "processed/tide_vung_tau_hourly.npz",
+        "processed/tide_vung_tau_metadata.json"
+      ],
+      "caveats": "Local coverage is 74.5%, including a long outage from 2022-09-04 to 2024-04-24. The raw real-time stream is not research-quality QC and sensor datum can change; retain sensor_code and missing masks."
+    },
+    {
+      "id": "uhslc_vung_tau_hourly",
+      "title": "UHSLC Fast Delivery / Research Quality hourly sea level - Vung Tau station 383",
+      "provider": "University of Hawaii Sea Level Center / NOAA-supported GLOSS stream",
+      "data": "Hourly relative sea level with level-1 Fast Delivery QC and level-2 Research Quality data where available.",
+      "spatial_scope": "Vung Tau, Vietnam",
+      "spatial_resolution": "Point station",
+      "temporal_resolution": "Hourly",
+      "period": "Fast Delivery record starts 2007-10-16; station catalog showed coverage through 2026 at access time.",
+      "access_url": "https://uhslc.soest.hawaii.edu/erddap/tabledap/global_hourly_fast.html",
+      "direct_url": "https://uhslc.soest.hawaii.edu/data/csv/fast/hourly/h383.csv",
+      "cost": "Free use and redistribution with citation/disclaimer",
+      "authentication": "None",
+      "gnn_role": [
+        "Preferred lower-boundary condition",
+        "QC reference for IOC"
+      ],
+      "necessity": "NEN_CO",
+      "status": "Endpoint verified; not downloaded because the UHSLC host was unreachable from this workspace network",
+      "local_files": [],
+      "caveats": "Relative sea-level zero is station-specific. Use anomalies/standardization and estimate propagation lags to My Thuan/Can Tho; never merge raw absolute levels with MRC gauge datums."
+    },
+    {
+      "id": "mrc_static_covariates",
+      "title": "MRC rainfall/runoff climatology and soil/wetland/irrigation/land-cover WFS layers",
+      "provider": "Mekong River Commission",
+      "data": "Annual-average rainfall and runoff (1985-2020), soil, wetland 2020, irrigation area, and land cover 2010.",
+      "spatial_scope": "Lower Mekong Basin; local WFS requests clipped to the study AOI.",
+      "spatial_resolution": "Vector polygons",
+      "temporal_resolution": "Static/climatological",
+      "period": "1985-2020 climatology; 2010/2020 thematic snapshots depending on layer.",
+      "access_url": "https://geo.mrcmekong.org/geo/mrc/ows?service=WFS&version=1.0.0&request=GetCapabilities",
+      "cost": "Publicly accessible; cite MRC and verify reuse terms for redistribution.",
+      "authentication": "None",
+      "gnn_role": [
+        "Static node/catchment features"
+      ],
+      "necessity": "TUY_CHON",
+      "status": "Downloaded; rainfall/runoff assigned to station features, other layers retained raw for later catchment aggregation",
+      "local_files": [
+        "raw/rainfall/mrc_rainfall_1985_2020_aoi.geojson",
+        "raw/rainfall/mrc_runoff_1985_2020_aoi.geojson",
+        "raw/hydrorivers/mrc_soil_aoi.geojson",
+        "raw/hydrorivers/mrc_wetland2020_aoi.geojson",
+        "raw/hydrorivers/mrc_irrigation_area_aoi.geojson",
+        "raw/hydrorivers/mrc_landcover2010_aoi.geojson"
+      ],
+      "caveats": "These do not replace dynamic rainfall or discharge. Aggregate by HydroBASINS/catchment before use rather than assigning arbitrary point values."
+    },
+    {
+      "id": "copernicus_glofas_historical",
+      "title": "Copernicus CEMS GloFAS historical river discharge",
+      "provider": "Copernicus Emergency Management Service / ECMWF / JRC",
+      "data": "Modelled average river discharge over the last 24 hours, plus runoff and soil wetness variables.",
+      "spatial_scope": "Global except Antarctica; subset can cover the Mekong Delta.",
+      "spatial_resolution": "0.05 degree for versions 4 and 5",
+      "temporal_resolution": "Daily",
+      "period": "1979 to near real time; updated daily.",
+      "access_url": "https://ewds.climate.copernicus.eu/datasets/cems-glofas-historical?tab=download",
+      "cost": "Free under the CEMS-Floods data licence",
+      "authentication": "Free EWDS account, licence acceptance, and API token required",
+      "gnn_role": [
+        "Dynamic reach/node discharge",
+        "Upstream boundary feature"
+      ],
+      "necessity": "NEN_CO",
+      "status": "Not downloaded because no EWDS credentials are available in the workspace",
+      "local_files": [],
+      "caveats": "Modelled, not an observation. Snap to the GloFAS river grid, verify upstream area, and bias-correct against any trusted local discharge before training."
+    },
+    {
+      "id": "chirps_v3",
+      "title": "CHIRPS v3 rainfall",
+      "provider": "UC Santa Barbara Climate Hazards Center",
+      "data": "Satellite-plus-gauge land rainfall in daily, pentad, dekad, monthly, and annual products.",
+      "spatial_scope": "Quasi-global land, 60 N to 60 S",
+      "spatial_resolution": "0.05 degree",
+      "temporal_resolution": "Daily/pentad/dekad/monthly/annual",
+      "period": "1981 to near present",
+      "access_url": "https://chc.ucsb.edu/data/chirps3",
+      "direct_url": "https://data.chc.ucsb.edu/products/CHIRPS/v3.0/",
+      "cost": "Free, CC BY 4.0",
+      "authentication": "None",
+      "gnn_role": [
+        "Alternative dynamic catchment rainfall",
+        "Rainfall sensitivity/validation dataset"
+      ],
+      "necessity": "TUY_CHON",
+      "status": "Not downloaded because NASA IMERG and MERRA-2 already cover the model period",
+      "local_files": [],
+      "caveats": "Use as an alternative in ablation/sensitivity tests, not as a third highly collinear rainfall channel by default."
+    }
+  ]
+}

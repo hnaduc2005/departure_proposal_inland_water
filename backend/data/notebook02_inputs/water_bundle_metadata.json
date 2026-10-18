@@ -1,0 +1,53 @@
+{
+  "source_file": "D:\\APP_NCKH\\historical_water_level.csv",
+  "source_sha256": "d69b514d74e3d10ed3520ef88060ac5038f926ca4f40a7f2647727fcb207a8d4",
+  "source_columns_used": [
+    "timestamp",
+    "station_name",
+    "water_level"
+  ],
+  "ignored_columns": [
+    "source",
+    "crawl_time"
+  ],
+  "timestamp_interpretation": "naive values localized as UTC to match processed backend timelines",
+  "station_order": [
+    "TAN_CHAU",
+    "CHAU_DOC",
+    "VAM_NAO",
+    "MY_THUAN",
+    "CAN_THO"
+  ],
+  "timeline_start_utc": "2018-04-25T07:30:00+00:00",
+  "timeline_end_utc": "2026-05-25T00:00:00+00:00",
+  "row_count": 283363,
+  "levels_shape": [
+    283363,
+    5
+  ],
+  "train_end": 198354,
+  "validation_end": 240858,
+  "input_steps": 288,
+  "forecast_steps": 96,
+  "interval_minutes": 15,
+  "minimum_input_observed_fraction": 0.95,
+  "minimum_target_observed_fraction": 0.98,
+  "scaler_source": {
+    "path": "D:\\APP_NCKH\\lstm_5stations_artifacts.zip",
+    "sha256": "ef66910d6ccd668d9846bf84a19163d417f2506940ba68b9d2eeea9c350aba87"
+  },
+  "computed_train_means": [
+    1.3995212316513062,
+    1.320163607597351,
+    1.182222604751587,
+    0.3997194468975067,
+    0.6105272769927979
+  ],
+  "computed_train_scales": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+  ]
+}
