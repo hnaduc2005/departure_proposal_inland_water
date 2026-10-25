@@ -24,7 +24,7 @@ export function Timeline({ result, playback, currentDistanceKm, onSelectNode }: 
         <div><span className="sim-eyebrow">Timeline</span><h3>Tiến trình mô phỏng</h3></div>
         <div className="sim-clock"><span>Thời gian mô phỏng</span><strong>{formatSimulationTime(currentTime)}</strong><small>{formatDuration(playback.elapsedMinutes)} đã trôi qua</small></div>
       </div>
-      <div className="sim-node-track" role="list" aria-label="Các node trên hành trình">
+      <div className="sim-track-scroll"><div className="sim-node-track" role="list" aria-label="Các node trên hành trình">
         <div className="sim-track-line"><span style={{ width: `${currentDistanceKm / result.totalDistanceKm * 100}%` }} /></div>
         <i className="sim-current-marker" style={{ left: `${currentDistanceKm / result.totalDistanceKm * 100}%` }} />
         {result.nodes.map((node) => {
@@ -46,7 +46,7 @@ export function Timeline({ result, playback, currentDistanceKm, onSelectNode }: 
             </button>
           );
         })}
-      </div>
+      </div></div>
       <div className="sim-playback-row">
         <div className="sim-playback-buttons">
           <button type="button" className="sim-play-button" onClick={playback.isPlaying ? playback.pause : playback.play} aria-label={playback.isPlaying ? 'Tạm dừng' : 'Phát'}>

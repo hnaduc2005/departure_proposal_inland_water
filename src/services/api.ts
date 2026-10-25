@@ -63,6 +63,15 @@ export interface ForecastValue {
 }
 
 export interface ForecastRun {
+  mode: 'LIVE' | 'HISTORICAL';
+  computed_at: string | null;
+  model_name: string | null;
+  model_version: string | null;
+  engine: string | null;
+  forecast_start_at: string | null;
+  forecast_end_at: string | null;
+  available: boolean;
+  unavailable_reason: string | null;
   id: string;
   model_id: string;
   generated_at: string;
@@ -76,6 +85,7 @@ export interface ForecastRun {
 }
 
 export interface SpatialForecast {
+  forecast_run_id: string;
   node_key: string;
   node_name: string;
   latitude: number;
@@ -87,6 +97,14 @@ export interface SpatialForecast {
 }
 
 export interface JourneyCheck {
+  assessment_level_m: number | null;
+  assessment_bed_elevation_m: number | null;
+  context_version: string | null;
+  lower_bound_m: number | null;
+  upper_bound_m: number | null;
+  ukc_m: number | null;
+  squat_m: number | null;
+  required_ukc_m: number | null;
   waypoint: string;
   arrival_at: string;
   predicted_level_m: number | null;
@@ -113,6 +131,7 @@ export interface DecisionOption {
 }
 
 export interface DecisionRun {
+  forecast: ForecastRun | null;
   id: string;
   route_id: string;
   vessel_id: string;
@@ -343,7 +362,7 @@ export const api = {
   stations: () => request<Station[]>('/stations'),
   observations: (params = '') => request<Observation[]>(`/observations${params}`),
   latestForecast: (stationId?: string) => request<ForecastRun | null>(`/forecasts/latest${stationId ? `?station_id=${encodeURIComponent(stationId)}` : ''}`),
-  latestSpatialForecast: () => request<SpatialForecast[]>('/forecasts/spatial/latest'),
+  latestSpatialForecast: (forecastRunId?: string) => request<SpatialForecast[]>(`/forecasts/spatial/latest${forecastRunId ? `?forecast_run_id=${encodeURIComponent(forecastRunId)}` : ''}`),
   models: () => request<ModelVersion[]>('/models'),
   vessels: () => request<Vessel[]>('/vessels'),
   createVessel: (payload: VesselPayload & { id?: string }) => request<Vessel>('/vessels', json('POST', payload)),
@@ -360,7 +379,7 @@ export const api = {
   testProvider: (id: string) => request<ProviderTestResult>(`/config/providers/${encodeURIComponent(id)}/test`, { method: 'POST' }),
   runPipeline: () => request<PipelineRun>('/pipeline/run', { method: 'POST' }),
   pipelineStatus: () => request<PipelineStatus>('/pipeline/status'),
-  recommend: (payload: { route_id: string; vessel_id: string; search_start_at: string; search_end_at: string; step_minutes: number; deadline_at?: string }) => request<DecisionRun>('/decisions/recommend', json('POST', payload)),
+  recommend: (payload: { route_id: string; vessel_id: string; search_start_at: string; search_end_at: string; step_minutes: number; deadline_at?: string; forecast_run_id?: string; required_ukc_m?: number }) => request<DecisionRun>('/decisions/recommend', json('POST', payload)),
   latestDecision: () => request<DecisionRun | null>('/decisions/latest'),
   importModel: (file: File, name: string, kind: ModelImportKind, version: string) => {
     const params = new URLSearchParams({ name, kind, version });
@@ -395,4 +414,8 @@ export function formatTime(value: string | null | undefined): string {
 export function localInputValue(date = new Date()): string {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16);
+}
+
+export function decisionStatusLabel(status: string): string {
+  return ({ completed: 'Đã đánh giá', insufficient_data: 'Chưa đủ dữ liệu', no_feasible_option: 'Không có giờ khởi hành đạt ngưỡng', rejected: 'Không đạt ngưỡng', failed: 'Không đạt ngưỡng', sufficient: 'Đạt ngưỡng', caution: 'Đạt có cảnh báo', feasible: 'Đạt ngưỡng giả định' } as Record<string, string>)[status] ?? status;
 }

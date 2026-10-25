@@ -9,11 +9,46 @@
       "api_documentation": "https://data-services.mrcmekong.org/",
       "sampling_interval_minutes": 15,
       "stations": [
-        {"id": "tc", "code": "19803.0", "name": "Tân Châu", "latitude": 10.80062008, "longitude": 105.2480164, "series_id": "c27f981e158745a292dbdb5217f41921"},
-        {"id": "cd", "code": "39801.0", "name": "Châu Đốc", "latitude": 10.7052803, "longitude": 105.1335068, "series_id": "b9ac7c5068b54fa6b5ad5b59383467a6"},
-        {"id": "vn", "code": "980601.0", "name": "Vàm Nao", "latitude": 10.57865047, "longitude": 105.3633728, "series_id": "c050e7a2cc244f778ed036b272b8a34a"},
-        {"id": "mt", "code": "19804.0", "name": "Mỹ Thuận", "latitude": 10.27532005, "longitude": 105.9263229, "series_id": "198f5577f90641f0b885b76070d5fc00"},
-        {"id": "ct", "code": "39803.0", "name": "Cần Thơ", "latitude": 10.05288889, "longitude": 105.7871389, "series_id": "5c74b82aeece4e8194f06dc61199b9a5"}
+        {
+          "id": "tc",
+          "code": "19803.0",
+          "name": "Tân Châu",
+          "latitude": 10.80062008,
+          "longitude": 105.2480164,
+          "series_id": "c27f981e158745a292dbdb5217f41921"
+        },
+        {
+          "id": "cd",
+          "code": "39801.0",
+          "name": "Châu Đốc",
+          "latitude": 10.7052803,
+          "longitude": 105.1335068,
+          "series_id": "b9ac7c5068b54fa6b5ad5b59383467a6"
+        },
+        {
+          "id": "vn",
+          "code": "980601.0",
+          "name": "Vàm Nao",
+          "latitude": 10.57865047,
+          "longitude": 105.3633728,
+          "series_id": "c050e7a2cc244f778ed036b272b8a34a"
+        },
+        {
+          "id": "mt",
+          "code": "19804.0",
+          "name": "Mỹ Thuận",
+          "latitude": 10.27532005,
+          "longitude": 105.9263229,
+          "series_id": "198f5577f90641f0b885b76070d5fc00"
+        },
+        {
+          "id": "ct",
+          "code": "39803.0",
+          "name": "Cần Thơ",
+          "latitude": 10.05288889,
+          "longitude": 105.7871389,
+          "series_id": "5c74b82aeece4e8194f06dc61199b9a5"
+        }
       ],
       "caveat": "MRC cảnh báo dữ liệu telemetry có thể có khoảng trống; pipeline phải giữ quality mask và kiểm tra độ mới."
     },
@@ -23,59 +58,195 @@
       "effective_from": "2020-03-20",
       "unit": "m",
       "values": {
-        "tc": [3.5, 4.0, 4.5],
-        "cd": [3.0, 3.5, 4.0],
-        "vn": [2.5, 2.9, 3.3],
-        "mt": [1.6, 1.7, 1.8],
-        "ct": [1.8, 1.9, 2.0]
+        "tc": [
+          3.5,
+          4.0,
+          4.5
+        ],
+        "cd": [
+          3.0,
+          3.5,
+          4.0
+        ],
+        "vn": [
+          2.5,
+          2.9,
+          3.3
+        ],
+        "mt": [
+          1.6,
+          1.7,
+          1.8
+        ],
+        "ct": [
+          1.8,
+          1.9,
+          2.0
+        ]
       },
       "caveat": "Đây là cấp báo động lũ, không phải ngưỡng mực nước an toàn chạy tàu."
     }
   },
   "vessel_reference_profiles": {
-    "dimension_source": {
+    "speed_source": {
+      "title": "Mekong Delta Transport Infrastructure Development Project Beneficiary Impact Assessment",
+      "publisher": "World Bank",
+      "url": "https://documents1.worldbank.org/curated/en/659001594135398778/pdf/Mekong-Delta-Transport-Infrastructure-Development-Project-Beneficiary-Impact-Assessment-Consolidated-Report.pdf",
+      "published_range_kmh": [
+        12,
+        15
+      ],
+      "year": 2019,
+      "printed_page": 94,
+      "pdf_page": 99,
+      "section": "Trends in Technology"
+    },
+    "profiles": [
+      {
+        "id": "v1",
+        "name": "Sà lan hàng 1.000 tấn — tham chiếu MRC",
+        "capacity_ton": 1000,
+        "capacity_teu": null,
+        "length_m": 60,
+        "width_m": 10,
+        "draft_m": 3.3,
+        "speed_kmh": 15,
+        "source_url": "https://staging.mrcmekong.org/?document_id=01FKR5T6KMGCYMUNW6VJAISYUFWYJZXR5H&download_document=1&name=Standardization-of-a-vessel-and-waterway-classification-in-the-MRC.pdf#page=66",
+        "source_note": "MRC (12/2023), Standardization of a vessel and waterway classification in the Mekong River Basin, Bảng 40, tr. 53 (PDF 66), lớp IVa: 1.000 tấn, L=60 m, B=10 m, T=3,30 m. Bảng phân lớp dựa trên tàu đăng ký Việt Nam, dữ liệu nhóm công tác 01/2019; không công bố TEU. Hồ sơ tham chiếu, không phải hồ sơ đăng kiểm của một tàu cụ thể. Tốc độ kịch bản được chọn trong khoảng 12–15 km/h của báo cáo World Bank về vận tải ĐBSCL; không phải tốc độ được công bố riêng cho tàu này. UKC 0,30 m và công thức squat là giả định nghiên cứu. Nguồn khoảng tốc độ: https://documents1.worldbank.org/curated/en/659001594135398778/pdf/Mekong-Delta-Transport-Infrastructure-Development-Project-Beneficiary-Impact-Assessment-Consolidated-Report.pdf"
+      },
+      {
+        "id": "v2",
+        "name": "Sà lan container 1.500 DWT — tham chiếu JICA",
+        "capacity_ton": 1500,
+        "capacity_teu": 73,
+        "length_m": 60,
+        "width_m": 11.5,
+        "draft_m": 3.6,
+        "speed_kmh": 14,
+        "source_url": "https://openjicareport.jica.go.jp/pdf/12129292_02.pdf#page=106",
+        "source_note": "JICA (09/2013), Preparatory Survey for Phnom Penh New Port SEZ and Associated Facilities, Final Report, Bảng 3.3-33, tr. 3-80 (PDF phần 02, trang 106): 1.500 DWT, LOA=60 m, B=11,5 m, T=3,6 m, 73 TEU; trung bình sà lan container ghé cảng. Hồ sơ tham chiếu, không phải hồ sơ đăng kiểm của một tàu cụ thể. Tốc độ kịch bản được chọn trong khoảng 12–15 km/h của báo cáo World Bank về vận tải ĐBSCL; không phải tốc độ được công bố riêng cho tàu này. UKC 0,30 m và công thức squat là giả định nghiên cứu. Nguồn khoảng tốc độ: https://documents1.worldbank.org/curated/en/659001594135398778/pdf/Mekong-Delta-Transport-Infrastructure-Development-Project-Beneficiary-Impact-Assessment-Consolidated-Report.pdf"
+      },
+      {
+        "id": "v3",
+        "name": "Sà lan hàng 2.000 tấn — tham chiếu MRC",
+        "capacity_ton": 2000,
+        "capacity_teu": null,
+        "length_m": 59.5,
+        "width_m": 11.6,
+        "draft_m": 3.9,
+        "speed_kmh": 13,
+        "source_url": "https://staging.mrcmekong.org/?document_id=01FKR5T6KMGCYMUNW6VJAISYUFWYJZXR5H&download_document=1&name=Standardization-of-a-vessel-and-waterway-classification-in-the-MRC.pdf#page=66",
+        "source_note": "MRC (12/2023), Standardization of a vessel and waterway classification in the Mekong River Basin, Bảng 40, tr. 53 (PDF 66), lớp IIIb: 2.000 tấn, L=59,5 m, B=11,6 m, T=3,90 m. Bảng phân lớp dựa trên tàu đăng ký Việt Nam, dữ liệu nhóm công tác 01/2019; không công bố TEU. Hồ sơ tham chiếu, không phải hồ sơ đăng kiểm của một tàu cụ thể. Tốc độ kịch bản được chọn trong khoảng 12–15 km/h của báo cáo World Bank về vận tải ĐBSCL; không phải tốc độ được công bố riêng cho tàu này. UKC 0,30 m và công thức squat là giả định nghiên cứu. Nguồn khoảng tốc độ: https://documents1.worldbank.org/curated/en/659001594135398778/pdf/Mekong-Delta-Transport-Infrastructure-Development-Project-Beneficiary-Impact-Assessment-Consolidated-Report.pdf"
+      },
+      {
+        "id": "v4",
+        "name": "Sà lan container 3.000 DWT — tham chiếu JICA",
+        "capacity_ton": 3000,
+        "capacity_teu": 137,
+        "length_m": 85,
+        "width_m": 11.5,
+        "draft_m": 3.6,
+        "speed_kmh": 12,
+        "source_url": "https://openjicareport.jica.go.jp/pdf/12129292_02.pdf#page=106",
+        "source_note": "JICA (09/2013), Preparatory Survey for Phnom Penh New Port SEZ and Associated Facilities, Final Report, Bảng 3.3-33, tr. 3-80 (PDF phần 02, trang 106): 3.000 DWT, LOA=85 m, B=11,5 m, T=3,6 m, 137 TEU. Đây là tàu thiết kế trung bình giữa sà lan hiện hữu và sà lan lớn tương lai, không phải số đo một tàu thực. Hồ sơ tham chiếu, không phải hồ sơ đăng kiểm của một tàu cụ thể. Tốc độ kịch bản được chọn trong khoảng 12–15 km/h của báo cáo World Bank về vận tải ĐBSCL; không phải tốc độ được công bố riêng cho tàu này. UKC 0,30 m và công thức squat là giả định nghiên cứu. Nguồn khoảng tốc độ: https://documents1.worldbank.org/curated/en/659001594135398778/pdf/Mekong-Delta-Transport-Infrastructure-Development-Project-Beneficiary-Impact-Assessment-Consolidated-Report.pdf"
+      }
+    ],
+    "research_assumptions": {
+      "minimum_under_keel_clearance_m": 0.3,
+      "draft_selection": "Mớn nước, chiều dài, chiều rộng và sức chở được lấy cùng hàng của cùng nguồn cho từng hồ sơ; không ghép kích thước từ các đội tàu khác nhau.",
+      "caveat": "Các hồ sơ là thông số phân lớp/thiết kế tham chiếu, không phải hồ sơ đăng kiểm của một tàu cụ thể. Tốc độ từng kịch bản và UKC 0,30 m được công khai là lựa chọn nghiên cứu. Đáy luồng và công thức squat vẫn là giả định."
+    },
+    "legacy_dimension_source": {
       "title": "Cambodia's Regional Connectivity: Unlocking the Full Potential of Transport Corridors, Table 2.4",
       "publisher": "World Bank",
       "year": 2024,
       "url": "https://documents1.worldbank.org/curated/en/099111924101028412/pdf/P179285-55ca4541-af7d-4aa7-8462-30e86b67cff9.pdf"
     },
-    "speed_source": {
-      "title": "Mekong Delta Transport Infrastructure Development Project Beneficiary Impact Assessment",
-      "publisher": "World Bank",
-      "url": "https://documents1.worldbank.org/curated/en/659001594135398778/pdf/Mekong-Delta-Transport-Infrastructure-Development-Project-Beneficiary-Impact-Assessment-Consolidated-Report.pdf",
-      "published_range_kmh": [12, 15]
-    },
-    "profiles": [
-      {"id": "v1", "dwt": 1000, "draft_m": 2.6, "teu": 80, "speed_kmh": 15},
-      {"id": "v2", "dwt": 1500, "draft_m": 3.0, "teu": 120, "speed_kmh": 14},
-      {"id": "v3", "dwt": 2000, "draft_m": 3.8, "teu": 160, "speed_kmh": 13},
-      {"id": "v4", "dwt": 3000, "draft_m": 4.0, "teu": 240, "speed_kmh": 12}
+    "dimension_sources": [
+      {
+        "publisher": "Mekong River Commission",
+        "year": 2023,
+        "title": "Standardization of a vessel and waterway classification in the Mekong River Basin",
+        "table": "40. Viet Nam vessel classification",
+        "printed_page": 53,
+        "pdf_page": 66,
+        "url": "https://staging.mrcmekong.org/?document_id=01FKR5T6KMGCYMUNW6VJAISYUFWYJZXR5H&download_document=1&name=Standardization-of-a-vessel-and-waterway-classification-in-the-MRC.pdf#page=66",
+        "scope": "Vietnamese Mekong vessel classes based on registered fleet; working-group data January 2019"
+      },
+      {
+        "publisher": "JICA",
+        "year": 2013,
+        "title": "Preparatory Survey for Phnom Penh New Port SEZ and Associated Facilities, Final Report",
+        "table": "3.3-33 Target vessel",
+        "printed_page": "3-80",
+        "pdf_page": 106,
+        "url": "https://openjicareport.jica.go.jp/pdf/12129292_02.pdf#page=106",
+        "scope": "Port planning reference vessels; 1500 DWT surveyed fleet average; 3000 DWT design average"
+      }
     ],
-    "research_assumptions": {
-      "minimum_under_keel_clearance_m": 0.3,
-      "draft_selection": "Cận trên của khoảng mớn nước công bố được dùng để sàng lọc bảo thủ.",
-      "caveat": "Chiều dài/chiều rộng để trống vì hai nguồn trên không công bố cho các profile này. Thay profile bằng thông số đăng kiểm thực tế trước khi vận hành."
-    }
+    "verified_on": "2026-10-25"
   },
   "route_low_water_screening": {
     "basis": "research_proxy",
     "source": "Mực nước MRC đã QC trong backend/data/processed_gnn",
-    "period_utc": ["2018-04-25", "2026-08-09"],
+    "period_utc": [
+      "2018-04-25",
+      "2026-08-09"
+    ],
     "quantile": 0.05,
     "method": "Tại trạm dùng phân vị 5% trên quan trắc hợp lệ; ngoài trạm dùng IDW với trọng số 1/d^2 từ năm trạm, cùng công thức với baseline không gian runtime.",
     "station_statistics": {
-      "tc": {"valid_count": 217490, "p05_m": -0.037},
-      "cd": {"valid_count": 208798, "p05_m": -0.005},
-      "vn": {"valid_count": 206642, "p05_m": -0.098},
-      "mt": {"valid_count": 217733, "p05_m": -0.978},
-      "ct": {"valid_count": 215891, "p05_m": -0.553}
+      "tc": {
+        "valid_count": 217490,
+        "p05_m": -0.037
+      },
+      "cd": {
+        "valid_count": 208798,
+        "p05_m": -0.005
+      },
+      "vn": {
+        "valid_count": 206642,
+        "p05_m": -0.098
+      },
+      "mt": {
+        "valid_count": 217733,
+        "p05_m": -0.978
+      },
+      "ct": {
+        "valid_count": 215891,
+        "p05_m": -0.553
+      }
     },
     "waypoint_values_m": {
-      "r1": [-0.037, -0.098, -0.21, -0.553],
-      "r2": [-0.005, -0.098, -0.209, -0.978],
-      "r3": [-0.057, -0.978, -0.553]
+      "r1": [
+        -0.037,
+        -0.098,
+        -0.21,
+        -0.553
+      ],
+      "r2": [
+        -0.005,
+        -0.098,
+        -0.209,
+        -0.978
+      ],
+      "r3": [
+        -0.057,
+        -0.978,
+        -0.553
+      ]
     },
     "caveat": "Các giá trị này chỉ phát hiện điều kiện mực nước thấp bất thường theo lịch sử. Chúng không mô tả độ sâu luồng, không tính được tĩnh không cầu và không chứng nhận hành trình an toàn. Khi có bình đồ độ sâu hoặc thông báo luồng hiện hành, thay bằng constraint_basis=surveyed_bathymetry hoặc official_operational_notice."
+  },
+  "route_bathymetry_assumption": {
+    "basis": "research_assumption",
+    "route_id": "r1",
+    "approved_on": "2026-10-25",
+    "bed_deepening_m": 2.3,
+    "method": "Hạ cao độ đáy blueprint ban đầu 2,30 m, áp dụng một lần; giữ hình dạng và chênh lệch đáy giữa các nút. Cân lại từ kịch bản 2,50 m sau đối chiếu các cửa sổ khởi hành lịch sử 01–03/09/2026. Cao độ đáy nhập riêng được ưu tiên và không chịu điều chỉnh này.",
+    "assumed_bed_elevation_range_m": [-3.85, -3.19],
+    "runtime": "backend/app/journey_context.py::assumed_route",
+    "caveat": "Kịch bản nghiên cứu do người dùng chọn sau phân tích độ nhạy; không phải số liệu khảo sát hoặc độ sâu luồng được công bố chính thức. Dự báo model, thông số tàu và UKC yêu cầu không đổi."
   },
   "navigation_context": {
     "technical_class_source": "01/VBHN-BGTVT năm 2022 hợp nhất quy định cấp kỹ thuật đường thủy nội địa",

@@ -43,6 +43,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, label }) => {
       defaultText = label || 'Ổn định';
       break;
     case 'Warning':
+    case 'caution':
     case 'warning':
     case 'unknown':
     case 'partial':

@@ -47,10 +47,10 @@ export const ModelImportModal: React.FC<ModelImportModalProps> = ({ modelType, i
 
   return (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,.4)', backdropFilter: 'blur(4px)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div style={{ backgroundColor: '#fff', border: '1px solid var(--border-glow)', borderRadius: 'var(--radius-md)', width: 500, maxWidth: '100%', padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="model-import-dialog" role="dialog" aria-modal="true" aria-label={`Import mô hình ${modelLabel}`} style={{ backgroundColor: '#fff', border: '1px solid var(--border-glow)', borderRadius: 'var(--radius-md)', width: 500, maxWidth: '100%', padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 style={{ margin: 0 }}>Import mô hình {modelLabel}</h3>
-          <button onClick={onClose} aria-label="Đóng" style={{ background: 'none', border: 0, cursor: 'pointer' }}><X size={20} /></button>
+          <button className="icon-button" onClick={onClose} aria-label="Đóng"><X size={20} /></button>
         </div>
 
         <p style={{ margin: 0, fontSize: '.85rem', color: 'var(--text-secondary)' }}>
@@ -97,7 +97,7 @@ export const ModelImportModal: React.FC<ModelImportModalProps> = ({ modelType, i
         )}
 
         {error && <div style={{ color: '#B91C1C', fontSize: '.85rem' }}>{error}</div>}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <div className="button-row">
           <button onClick={onClose} className="btn-secondary">{imported ? 'Đóng' : 'Hủy'}</button>
           {!imported && (
             <button onClick={() => void handleUpload()} className="btn-primary" disabled={!selectedFile || !name || !version || uploading}>

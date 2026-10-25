@@ -96,39 +96,33 @@ Lần chạy đầu backfill khoảng sáu tháng. Các lần sau truyền `sd`/
 
 Luồng vận hành mặc định dùng dữ liệu quan trắc mực nước, tọa độ trạm và tọa độ mạng sông. Các bundle mưa, thủy triều, khí tượng và địa hình bổ sung cũ được giữ trong kho để đối chiếu nhưng không được đọc bởi pipeline (`NCKH_CORE_DATA_ONLY=true`).
 
-Màn hình **Mô phỏng hành trình** là một module frontend độc lập dùng backend mock. Module dựng hành lang Sông Hậu bằng 15 node, 14 segment, ba phương tiện giả lập, mô hình sông 3D, tàu di chuyển theo timeline và biểu đồ mực nước dọc tuyến. Mọi số liệu trong module đều gắn nhãn `MOCK`; không đọc dữ liệu quan trắc, AI, nội suy, AIS hoặc GPS thật.
+Màn hình **Mô phỏng hành trình** dùng cùng lượt dự báo trong cơ sở dữ liệu với Dự báo, Phân tích hành trình, Đề xuất khởi hành và Tổng quan. Không có dự báo còn hiệu lực của model đang kích hoạt thì trả `INSUFFICIENT_DATA`, không sinh mực nước mock. Để chạy lại các artifact GNN–LSTM hiện có, cấu hình `NCKH_CORE_DATA_ONLY=false` trong `backend/.env` rồi khởi động lại backend; mỗi thời điểm chỉ có một model TEMPORAL/SPATIOTEMPORAL được kích hoạt.
 
-Luồng đề xuất khởi hành chỉ sử dụng hành lang cố định **Châu Đốc → Cần Thơ** (`r1`) và đánh giá tại đúng hai trạm đầu/cuối. Các tuyến seed cũ được chuyển sang trạng thái không hoạt động khi backend khởi động.
+Hành lang **Châu Đốc → Cần Thơ** (`r1`) dùng chung chiều dài từ cấu hình tuyến và hồ sơ phương tiện trong cơ sở dữ liệu. Hình dạng 12 nút/11 đoạn, đáy luồng, giới hạn tốc độ và công thức squat vẫn là giả định nghiên cứu. Chiều rộng tàu bị thiếu phải được bổ sung trong Cài đặt; hệ thống không tự lấy kích thước tàu mock để kết luận UKC.
 
-### API và cấu trúc module mô phỏng
+Bộ đáy giả định được hạ cao độ thêm **2,30 m** so với blueprint ban đầu, từ khoảng −1,55…−0,89 m thành **−3,85…−3,19 m**; giữ chênh lệch địa hình và các nút thắt. Mức này được cân lại từ 2,50 m sau đối chiếu các cửa sổ khởi hành lịch sử 01–03/09/2026. Điều chỉnh được áp dụng một lần trong `assumed_route`, dùng chung cho mô phỏng, phân tích và đề xuất. Cao độ đáy do người vận hành nhập riêng được giữ nguyên và ưu tiên. Đây là kịch bản nghiên cứu, không phải kết quả khảo sát; dự báo model, thông số tàu và ngưỡng UKC không đổi. Thay đổi đáy tạo phiên bản giả định mới, nên cần chạy lại các kết quả đánh giá cũ.
 
-Frontend chỉ phụ thuộc hợp đồng `SimulationResult`, nên có thể thay bộ sinh mock bằng Forecast API và Spatial Interpolation API mà không sửa component giao diện.
+Phương án đạt UKC nhưng có dự trữ dưới 0,15 m hoặc cần giảm tốc mang trạng thái `caution` (đạt có cảnh báo), vẫn đủ điều kiện xếp hạng. Phân tích và đề xuất giữ cảnh báo từ engine mô phỏng thay vì hiển thị mọi phương án đạt bằng cùng màu xanh.
 
-- `GET /api/simulation/config`: danh sách route, phương tiện và cấu hình mặc định.
-- `POST /api/simulation/run`: sinh timeline, ETA, mực nước, UKC và condition cho một kịch bản.
-- `GET /api/simulation/water-level`: abstraction mực nước mock theo node/thời điểm.
-- `GET /api/routes/{route_id}/nodes`: danh sách node của tuyến mô phỏng.
-- `GET /api/routes/{route_id}/segments`: danh sách segment; thời gian được tính theo phương tiện.
+### API và đồng bộ mô phỏng
+
+- `GET /api/simulation/config`: tuyến giả định, phương tiện được cấu hình, lượt dự báo của model đang kích hoạt và lỗi nguồn dữ liệu hiện tại.
+- `POST /api/simulation/run`: nhận `routeId`, `vesselId`, `departureTime`, `forecastRunId` và `configuration` (`simulationMode: "LIVE"`, `requiredUKC`, `speedStep`).
+- `GET /api/simulation/water-level?node_id=...&timestamp=...&forecast_run_id=...`: đọc đúng lượt dự báo đã chọn; không ngoại suy ngoài phạm vi thời gian hoặc qua khoảng trống dữ liệu.
+- `GET /api/forecast/runs`: metadata của lượt dự báo dùng chung, gồm model, phiên bản, thời gian hiệu lực và trạng thái dữ liệu.
+- `POST /api/decisions/recommend`: có thể truyền `forecast_run_id` và `required_ukc_m`; dùng chính engine mô phỏng để kiểm tra toàn tuyến và tính lại ETA sau khi đổi tốc độ.
+
+Trạm đầu/cuối đọc dự báo model trực tiếp; nút trung gian dùng IDW 1/d² từ năm trạm, với cùng cách tính ở API dự báo và mô phỏng. Nội suy thời gian tuyến tính chỉ thực hiện giữa hai mốc 15 phút liền kề. Mực nước hiển thị là dự báo trung tâm; UKC dùng cận dưới thấp nhất hai đầu đoạn trong thời gian di chuyển, lấy cả các mốc dự báo ở giữa. Đây là quy tắc bảo thủ trên thông số giả định, không phải khảo sát luồng hoặc chứng nhận an toàn.
 
 Các phần chính:
 
-- `backend/app/mock_journey_data.py`: dữ liệu và business logic mock.
-- `backend/app/journey_simulation_api.py`: REST API mock.
-- `src/types/simulation.ts`: hợp đồng TypeScript.
-- `src/services/simulationApi.ts`: lớp gọi API và abstraction mực nước.
-- `src/hooks/useSimulationPlayback.ts`: play/pause/reset/seek/speed.
-- `src/components/simulation/`: cảnh 3D, timeline, panel chi tiết và route profile.
-- `src/views/JourneySimulationView.tsx`: composition cấp màn hình, không chứa mock data.
+- `backend/app/journey_context.py`: chọn snapshot dự báo, kiểm tra thời hạn, IDW và cấu hình tuyến/phương tiện dùng chung.
+- `backend/app/journey_simulation_engine.py`: tốc độ, squat, UKC và timeline.
+- `backend/app/journey_simulation_api.py`: API dùng dữ liệu model thật; dữ liệu mock cũ chỉ giữ cho kiểm thử đối chiếu.
+- `backend/app/decisions.py`: đánh giá cùng engine cho từng giờ khởi hành.
+- `src/services/journeyNavigation.ts`: mở phương án phân tích/đề xuất trong mô phỏng với đúng lượt dự báo, tàu, thời gian và UKC. Nếu cấu hình tàu/tuyến đã thay đổi, yêu cầu phân tích lại.
 
-Mỗi chu kỳ:
-
-1. Đọc tất cả provider đang bật.
-2. Chuẩn hóa UTC/đơn vị và ghi sự kiện chất lượng dữ liệu.
-3. Đối soát các dự báo đã đến hạn để tính MAE, RMSE, R² 30 ngày.
-4. Tạo dự báo trạm và ước lượng không gian cho waypoint không có trạm.
-5. Lưu toàn bộ phiên chạy để theo dõi/audit.
-
-Mô hình vận hành mặc định là baseline mùa vụ–xu hướng và IDW, để hệ thống chạy được ngay nhưng không giả danh kết quả LSTM/GNN. Gói mô hình ZIP có `manifest.json` có thể đăng ký trong Model Registry; chỉ engine có runtime adapter mới được kích hoạt.
+Mỗi chu kỳ pipeline thu nhận quan trắc, đối soát sai số và tạo dự báo bằng model đang kích hoạt. Quan trắc đầu vào quá cũ, thiếu trạm hoặc dự báo hết hạn không được đổi sang ngày hiện tại hay thay bằng số giả. Nhãn model trên giao diện lấy từ model đã tạo ra lượt dự báo, không lấy nhầm tên model mới kích hoạt.
 
 ### Runtime LSTM 5 trạm
 
@@ -162,7 +156,7 @@ Tạo ZIP dataset để upload bằng:
 Copy-Item backend\data\processed_gnn_v1_1.zip processed_gnn.zip
 ```
 
-Các artifact và scenario v1 cũ vẫn được giữ trong `backend/data/models` và thư mục archive để đối chiếu; module mô phỏng hành trình mới không đọc hoặc ghi vào các bảng quan trắc/dự báo vận hành.
+Các artifact và scenario v1 cũ vẫn được giữ trong `backend/data/models` và thư mục archive để đối chiếu; module mô phỏng hành trình đọc snapshot dự báo vận hành và hồ sơ phương tiện; không ghi quan trắc giả vào dữ liệu vận hành.
 
 ZIP chứa trọng số float32 dạng NPZ không dùng pickle, graph, scaler train-only, metrics test/LOSO và SHA-256 của mọi member. Backend kiểm tra lại toàn bộ hợp đồng 288 bước vào, 96 bước ra, 5 node, 8 cạnh và schema 35 hoặc 49 dynamic feature (21 static, 9 edge) trước khi đăng ký. API nhận alias `kind=GNN_LSTM` và lưu canonical kind `SPATIOTEMPORAL` trong Model Registry.
 
@@ -256,3 +250,10 @@ lifespan](https://fastapi.tiangolo.com/advanced/events/), [NASA POWER Hourly
 API](https://power.larc.nasa.gov/docs/services/api/temporal/hourly/), [MRC Data
 API](https://data-services.mrcmekong.org/) và [MRC Data
 Portal](https://portal.mrcmekong.org/time-series).
+
+
+## Tái dựng hành trình lịch sử và nguồn thông số tàu
+
+Chọn giờ khởi hành trong quá khứ ở Mô phỏng/Phân tích/Đề xuất sẽ tự dựng dự báo bằng model đang kích hoạt. Cửa sổ đầu vào kết thúc ở mốc 15 phút trước mốc khởi hành đã làm tròn xuống; không dùng quan trắc sau giờ khởi hành. Kết quả mang nhãn `HISTORICAL`, được lưu với trạng thái `historical_completed`/`historical_partial` và dùng chung khi mở phương án sang mô phỏng. Các lượt này không thay thế dự báo trực tiếp hay tham gia tính sai số vận hành. Đây là tái dựng bằng model hiện tại, không mặc định là kiểm định ngoài mẫu.
+
+Thông số dài/rộng/mớn nước của v1–v4 lấy từ MRC 2023, Bảng 40, và JICA 2013, Bảng 3.3-33. Chi tiết và phạm vi áp dụng được công khai tại [danh mục nguồn tàu](backend/data/vessel_reference_sources.md), `backend/data/reference_inputs.json`, Cài đặt và các màn hình hành trình. Chỉ hồ sơ seed cũ còn nguyên được nâng cấp tự động; hồ sơ đã chỉnh sửa được giữ nguyên. Dữ liệu lịch sử đủ không đồng nghĩa luôn có giờ khởi hành đạt UKC: bảng vẫn trả các phương án và cho mở mô phỏng để xem vị trí không đạt ngưỡng.

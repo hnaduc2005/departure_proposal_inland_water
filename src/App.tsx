@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { Sidebar, type PageViewId } from './components/Sidebar';
 
@@ -14,6 +14,40 @@ const JourneySimulationView = lazy(async () => ({ default: (await import('./view
 
 export const App: React.FC = () => {
   const [activePage, setActivePage] = useState<PageViewId>('dashboard');
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const selectPage = (pageId: PageViewId) => {
+    setActivePage(pageId);
+    setNavigationOpen(false);
+  };
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const closeOnDesktop = () => { if (desktop.matches) setNavigationOpen(false); };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
+  useEffect(() => {
+    if (!navigationOpen) return;
+    const previousFocus = document.activeElement;
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('#app-sidebar button'));
+    buttons[0]?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavigationOpen(false);
+      if (event.key !== 'Tab' || !buttons.length) return;
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('keydown', handleKey);
+      if (previousFocus instanceof HTMLElement) previousFocus.focus();
+    };
+  }, [navigationOpen]);
+  useEffect(() => {
+    const showSimulation = () => { setActivePage('simulation'); setNavigationOpen(false); };
+    window.addEventListener('open-journey-simulation', showSimulation);
+    return () => window.removeEventListener('open-journey-simulation', showSimulation);
+  }, []);
 
   const renderActiveView = () => {
     switch (activePage) {
@@ -42,9 +76,9 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-container">
-      <Sidebar activePage={activePage} onSelectPage={(pageId) => setActivePage(pageId)} />
-      <div className="main-content">
-        <Header />
+      <Sidebar activePage={activePage} onSelectPage={selectPage} open={navigationOpen} onClose={() => setNavigationOpen(false)} />
+      <div className="main-content" inert={navigationOpen}>
+        <Header navigationOpen={navigationOpen} onToggleNavigation={() => setNavigationOpen((open) => !open)} />
         <Suspense fallback={<div className="page-container"><div className="card">Đang tải màn hình…</div></div>}>
           {renderActiveView()}
         </Suspense>

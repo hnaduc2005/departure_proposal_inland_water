@@ -343,14 +343,18 @@ def _load_runtime(path: Path) -> GnnLstmRuntimeModel:
         architecture = _json_member(archive, "architecture.json")
         dataset_metadata = _json_member(archive, "dataset_metadata.json")
         dynamic_scaler = _json_member(archive, "scalers/dynamic_scaler.json")
-        try:
+        graph_scalers = {"scalers/static_scaler.json", "scalers/edge_scaler.json"}
+        present_graph_scalers = graph_scalers.intersection(archive.namelist())
+        if present_graph_scalers == graph_scalers:
             static_scaler = _json_member(archive, "scalers/static_scaler.json")
             edge_scaler = _json_member(archive, "scalers/edge_scaler.json")
-        except KeyError:
+        elif not present_graph_scalers:
             # Older validated bundles may not carry graph scalers. Their graph
             # tensors remain usable as the neutral reference graph.
             static_scaler = None
             edge_scaler = None
+        else:
+            raise GnnRuntimeError("Artifact must include both graph scalers or neither")
         weights = _npz_member(archive, "model_weights.npz")
         try:
             edge_index_raw = archive.read("graph/edge_index.npy")

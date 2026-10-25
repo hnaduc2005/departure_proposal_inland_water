@@ -3,7 +3,7 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, Legend, Ca
 import { RefreshCw } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { MapView } from '../components/MapView';
-import { api, formatDateTime, formatTime, type Dashboard, type Readiness } from '../services/api';
+import { api, decisionStatusLabel, formatDateTime, formatTime, type Dashboard, type Readiness } from '../services/api';
 
 const COLORS = ['#0284C7', '#0891B2', '#D97706', '#16A34A', '#7C3AED'];
 
@@ -56,7 +56,7 @@ export const DashboardView: React.FC = () => {
           <h2 className="page-title">Hệ thống hỗ trợ xác định thời điểm khởi hành</h2>
           <p className="page-subtitle">Dữ liệu quan trắc, dự báo và đánh giá hành trình trên mạng đường thủy Đồng bằng sông Cửu Long</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div className="button-row">
           <StatusBadge type={readiness?.status === 'ready' ? 'Normal' : 'Warning'} label={readiness?.status === 'ready' ? 'Hệ thống end-to-end sẵn sàng' : 'Hệ thống đang suy giảm'} />
           <button className="btn-primary" onClick={runPipeline} disabled={running}>
             <RefreshCw size={16} /> {running ? 'Đang chạy…' : 'Chạy pipeline'}
@@ -66,7 +66,7 @@ export const DashboardView: React.FC = () => {
 
       {error && <div className="card" style={{ borderColor: '#FCA5A5', color: '#B91C1C' }}>Không tải được dữ liệu từ máy chủ: {error}.</div>}
       {readiness?.status === 'degraded' && <div className="card" style={{ borderColor: '#FCD34D', color: '#92400E' }}>Đã kết nối backend; một số thành phần vận hành chưa sẵn sàng: {readiness.reasons.join('; ') || 'Đang kiểm tra dữ liệu và mô hình'}.</div>}
-      {readiness?.input_configuration.advisory_only && <div className="card" style={{ borderColor: '#7DD3FC', color: '#075985' }}>Cấu hình tuyến hiện dùng {readiness.input_configuration.research_proxy_waypoints.length} ngưỡng sàng lọc nghiên cứu từ phân vị 5% MRC. Kết quả không thay thế thông báo luồng, khảo sát độ sâu hoặc quyết định của người điều khiển phương tiện.</div>}
+      {readiness?.input_configuration.advisory_only && <div className="card" style={{ borderColor: '#7DD3FC', color: '#075985' }}>Hành trình dùng đáy luồng, hình học và giới hạn tốc độ giả định nghiên cứu. Kết quả không thay thế thông báo luồng, khảo sát độ sâu hoặc quyết định của người điều khiển phương tiện.</div>}
 
       <div className="grid-5">
         <div className="kpi-card"><span className="kpi-label">Trạm quan trắc</span><span className="kpi-value" style={{ color: '#0284C7' }}>{data?.stations.length ?? 0} trạm</span><span className="kpi-subtext">{data?.stations.map((item) => item.name).join(', ') || 'Đang tải…'}</span></div>
@@ -76,7 +76,7 @@ export const DashboardView: React.FC = () => {
         <div className="kpi-card"><span className="kpi-label">Pipeline gần nhất</span><span className="kpi-value" style={{ color: data?.pipeline_status.last_run?.status === 'completed' ? '#16A34A' : '#D97706' }}>{data?.pipeline_status.last_run?.status ?? 'Chưa chạy'}</span><span className="kpi-subtext">Nhận {data?.pipeline_status.last_run?.observations_received ?? 0}, ghi {data?.pipeline_status.last_run?.observations_inserted ?? 0} bản ghi</span></div>
       </div>
 
-      <div className="grid-3" style={{ gridTemplateColumns: '2fr 1fr' }}>
+      <div className="grid-3 grid-main">
         <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}><h3 className="card-title" style={{ margin: 0 }}>Mực nước quan trắc 24 giờ gần nhất</h3><span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>Đơn vị: mét</span></div>
           <div style={{ width: '100%', height: 320 }}>
@@ -91,7 +91,7 @@ export const DashboardView: React.FC = () => {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div className="card" style={{ border: '1px solid #BAE6FD', backgroundColor: '#F0F9FF' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span className="kpi-label" style={{ color: '#0369A1' }}>Khuyến nghị gần nhất</span><StatusBadge type={decision?.status === 'completed' ? 'Normal' : 'Warning'} label={decision?.status ?? 'Chưa đánh giá'} /></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span className="kpi-label" style={{ color: '#0369A1' }}>Khuyến nghị gần nhất</span><StatusBadge type={selected?.status ?? 'Warning'} label={decisionStatusLabel(selected?.status ?? decision?.status ?? 'Chưa đánh giá')} /></div>
             <div style={{ fontSize: '2.2rem', fontWeight: 800, color: '#0284C7', margin: '10px 0' }}>{formatTime(decision?.selected_departure_at)}</div>
             <p style={{ fontSize: '.8rem', color: 'var(--text-secondary)' }}>{selected ? `ETA ${formatTime(selected.eta_at)} · dự trữ nhỏ nhất ${selected.minimum_safety_margin_m?.toFixed(2) ?? '—'} m · điểm giới hạn ${selected.bottleneck_name ?? '—'}.` : decision?.explanations[0] ?? 'Chưa có kết quả; cần dự báo và cấu hình ngưỡng tuyến trước khi đánh giá.'}</p>
           </div>

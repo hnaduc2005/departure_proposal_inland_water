@@ -56,12 +56,12 @@ export const WaterLevelView: React.FC = () => {
       {error && <div className="card" style={{ color: '#B91C1C', borderColor: '#FCA5A5' }}>{error}</div>}
 
       <div className="card" style={{ display: 'flex', gap: 20, alignItems: 'end', flexWrap: 'wrap' }}>
-        <div className="form-group" style={{ flex: 1, minWidth: 240 }}><label className="form-label">Trạm quan trắc</label><select className="form-select" value={selectedStationId} onChange={(event) => setSelectedStationId(event.target.value)}><option value="all">Tất cả trạm</option>{stations.map((station) => <option key={station.id} value={station.id}>{station.name} ({station.river})</option>)}</select></div>
+        <div className="form-group" style={{ flex: '1 1 240px' }}><label className="form-label">Trạm quan trắc</label><select className="form-select" value={selectedStationId} onChange={(event) => setSelectedStationId(event.target.value)}><option value="all">Tất cả trạm</option>{stations.map((station) => <option key={station.id} value={station.id}>{station.name} ({station.river})</option>)}</select></div>
         <div className="form-group"><label className="form-label">Ngày dữ liệu</label><input type="date" className="form-input" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} /></div>
         <button className="btn-primary" onClick={() => void load()} disabled={loading}>{loading ? 'Đang tải…' : 'Làm mới'}</button>
       </div>
 
-      <div className="grid-3" style={{ gridTemplateColumns: '2fr 1fr' }}>
+      <div className="grid-3 grid-main">
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}><h3 className="card-title">Diễn biến mực nước thực đo (m)</h3><div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>{stations.map((station, index) => <label key={station.id} style={{ color: COLORS[index % COLORS.length], fontSize: '.75rem' }}><input type="checkbox" checked={visible[station.id] ?? true} onChange={() => setVisible((previous) => ({ ...previous, [station.id]: !previous[station.id] }))} /> {station.name}</label>)}</div></div>
           <div style={{ width: '100%', height: 350 }}>

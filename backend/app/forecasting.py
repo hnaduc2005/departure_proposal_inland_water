@@ -42,6 +42,7 @@ from .models import (
     ModelMetric,
     ModelVersion,
     Observation,
+    Route,
     RouteWaypoint,
     SpatialForecast,
     Station,
@@ -228,6 +229,9 @@ def _lstm_history(
     first_index = latest_end - LSTM_INPUT_STEPS + 1
     history = matrix[first_index : latest_end + 1]
     cutoff = grid[latest_end].to_pydatetime()
+    from .config import config
+    if ensure_utc(now) - ensure_utc(cutoff) > timedelta(minutes=config.station_stale_after_minutes):
+        raise ValueError("Cửa sổ LSTM mới nhất đã quá cũ; không đổi mốc dữ liệu lịch sử thành dự báo hiện tại")
     return history, stations, cutoff
 
 
@@ -327,6 +331,12 @@ def _gnn_history(
         water[:, node_index] = values
         observed[:, node_index] = valid
         latest_observations.append(timeline[np.flatnonzero(valid)[-1]].to_pydatetime())
+
+    from .config import config
+    stale_stations = [station_id for station_id, latest in zip(runtime.station_ids, latest_observations)
+                      if ensure_utc(now) - ensure_utc(latest) > timedelta(minutes=config.station_stale_after_minutes)]
+    if stale_stations:
+        raise GnnRuntimeError(f"Quan trắc quá cũ tại các trạm: {', '.join(stale_stations)}; không tạo dự báo realtime")
 
     configured_minimum = float(
         runtime.dataset_metadata.get("reproducibility", {})
@@ -437,6 +447,18 @@ def _create_spatial_forecasts(
         key = f"{waypoint.latitude:.6f}:{waypoint.longitude:.6f}"
         unique.setdefault(key, waypoint)
 
+    # The same assumed intermediate nodes are visible in forecasting,
+    # journey analysis and simulation. Their estimates use identical IDW.
+    from types import SimpleNamespace
+    from .journey_context import assumed_route
+    route = db.get(Route, "r1")
+    if route and route.active:
+        for node in assumed_route(db, "r1")["nodes"]:
+            if node.get("stationId"):
+                continue
+            key = f"{node['latitude']:.6f}:{node['longitude']:.6f}"
+            unique[key] = SimpleNamespace(name=node["name"], latitude=node["latitude"], longitude=node["longitude"])
+
     created = 0
     for target_at, values in station_predictions.items():
         if not values:
@@ -478,7 +500,8 @@ def _create_spatial_forecasts(
 
 
 def create_forecast_run(
-    db: Session, generated_at: datetime | None = None, horizon_hours: int | None = None
+    db: Session, generated_at: datetime | None = None, horizon_hours: int | None = None,
+    *, historical: bool = False,
 ) -> ForecastRun:
     now = ensure_utc(generated_at or utc_now())
     settings = db.get(SystemSetting, 1)
@@ -506,6 +529,9 @@ def create_forecast_run(
         "engine": model.engine,
         "model_id": model.id,
         "data_policy": policy_summary(),
+        "mode": "HISTORICAL" if historical else "LIVE",
+        "created_at_utc": utc_now().isoformat(),
+        "as_of_utc": now.isoformat(),
     }
 
     spatial_method = "idw_baseline"
@@ -607,6 +633,10 @@ def create_forecast_run(
     else:
         run.status = "skipped"
         run.error_message = "; ".join(errors) or "No station produced a forecast"
+    if historical:
+        # Distinct statuses keep reconstructed forecasts out of live selection,
+        # scheduler reconciliation and operational accuracy metrics.
+        run.status = f"historical_{run.status}"
     db.commit()
     db.refresh(run)
     return run
@@ -617,7 +647,9 @@ def evaluate_due_forecasts(db: Session, evaluated_at: datetime | None = None) ->
     due = list(
         db.scalars(
             select(ForecastValue)
+            .join(ForecastRun, ForecastRun.id == ForecastValue.forecast_run_id)
             .where(
+                ForecastRun.status.in_(("completed", "partial")),
                 ForecastValue.target_at <= now,
                 ForecastValue.evaluated_at.is_(None),
             )
@@ -694,6 +726,7 @@ def calculate_model_metrics(db: Session, calculated_at: datetime | None = None) 
             .join(ForecastRun, ForecastRun.id == ForecastValue.forecast_run_id)
             .where(
                 ForecastRun.model_id == model.id,
+                ForecastRun.status.in_(("completed", "partial")),
                 ForecastValue.evaluated_at >= period_start,
                 ForecastValue.actual_level_m.is_not(None),
             )

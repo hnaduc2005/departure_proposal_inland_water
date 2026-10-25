@@ -57,7 +57,7 @@ export const AIModelView: React.FC = () => {
       </div>
 
       {error && <div className="card" style={{ color: '#B91C1C' }}>{error}</div>}
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+      <div className="button-row">
         <button className="btn-secondary" onClick={() => setModal('LSTM')}><Upload size={16} /> Import LSTM</button>
         <button className="btn-secondary" onClick={() => setModal('GNN_LSTM')}><Upload size={16} /> Import GNN–LSTM</button>
       </div>
@@ -73,8 +73,8 @@ export const AIModelView: React.FC = () => {
           const sampleCount = model.latest_metric?.sample_count ?? model.benchmark_metric?.sample_values;
           return (
             <div key={model.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                <div style={{ display: 'flex', gap: 10 }}>
+              <div className="section-heading model-card-heading">
+                <div className="model-identity">
                   <Cpu size={24} color={model.kind === 'TEMPORAL' ? '#0284C7' : '#0891B2'} />
                   <div>
                     <h3 style={{ margin: 0, fontSize: '1.05rem' }}>{model.name}</h3>
@@ -94,7 +94,7 @@ export const AIModelView: React.FC = () => {
               </div>
 
               {model.artifact_validated && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#15803D', fontSize: '.82rem' }}>
+                <div className="inline-notice" style={{ color: '#15803D', fontSize: '.82rem' }}>
                   <CheckCircle2 size={16} /> Artifact, graph và trọng số đã được backend kiểm định{jointModel && !model.simulation_compatible ? ' · Bản đối chiếu' : ''}
                 </div>
               )}

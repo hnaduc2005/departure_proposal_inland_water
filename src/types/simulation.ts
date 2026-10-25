@@ -20,7 +20,7 @@ export interface SimulationNodeDefinition {
   channelBedElevationM: number;
   riverWidthScene: number;
   baseWaterLevelM: number;
-  bathymetrySource: 'MOCK';
+  bathymetrySource: 'MOCK' | 'ASSUMED';
 }
 
 export interface SimulationSegmentDefinition {
@@ -37,7 +37,7 @@ export interface SimulationSegmentDefinition {
   defaultSpeedKmh: number;
   channelBedElevationM: number;
   classification: 'DEEP' | 'MEDIUM' | 'SHALLOW' | 'BOTTLENECK';
-  bathymetrySource: 'MOCK';
+  bathymetrySource: 'MOCK' | 'ASSUMED';
 }
 
 export interface SpeedCandidateEvaluation {
@@ -45,6 +45,10 @@ export interface SpeedCandidateEvaluation {
   travelTimeMinutes: number;
   arrivalTime: string;
   waterLevelM: number | null;
+  lowerWaterLevelM?: number | null;
+  upperWaterLevelM?: number | null;
+  assessmentWaterLevelM?: number | null;
+  assessmentBedElevationM?: number | null;
   availableDepthM: number | null;
   draftM: number | null;
   squatM: number | null;
@@ -61,6 +65,10 @@ export interface SimulationSegment extends SimulationSegmentDefinition {
   travelTimeMinutes: number;
   arrivalTime: string;
   waterLevelM: number | null;
+  lowerWaterLevelM?: number | null;
+  upperWaterLevelM?: number | null;
+  assessmentWaterLevelM?: number | null;
+  assessmentBedElevationM?: number | null;
   availableDepthM: number | null;
   draftM: number | null;
   initialSquatM: number | null;
@@ -73,7 +81,7 @@ export interface SimulationSegment extends SimulationSegmentDefinition {
   timeIncreaseMinutes: number;
   reason: string;
   candidateEvaluations: SpeedCandidateEvaluation[];
-  dataMode: 'MOCK';
+  dataMode: 'MOCK' | 'LIVE_WITH_ASSUMPTIONS' | 'HISTORICAL_WITH_ASSUMPTIONS';
 }
 
 export interface SimulationRoute {
@@ -86,7 +94,7 @@ export interface SimulationRoute {
   origin: string;
   destination: string;
   totalLengthKm: number;
-  bathymetrySource: 'MOCK';
+  bathymetrySource: 'MOCK' | 'ASSUMED';
   geometry: [number, number][];
   nodes: SimulationNodeDefinition[];
   segments: SimulationSegmentDefinition[];
@@ -96,25 +104,37 @@ export interface SimulationVessel {
   id: string;
   name: string;
   type: string;
-  lengthM: number;
-  widthM: number;
+  lengthM: number | null;
+  widthM: number | null;
   draftM: number;
   minSpeedKmh: number;
   maxSpeedKmh: number;
   defaultSpeedKmh: number;
   speedKmh: number;
-  dataSource: 'MOCK';
+  requiredUKCM: number | null;
+  sourceUrl: string | null;
+  sourceNote: string | null;
+  dataSource: string;
 }
 
 export interface ForecastRun {
+  mode: 'LIVE' | 'HISTORICAL';
+  referenceTime: string | null;
+  computedAt: string | null;
   id: string;
-  modelName: 'GNN-LSTM';
-  forecastStartTime: string;
+  modelName: string;
+  modelId: string | null;
+  modelVersion: string | null;
+  engine: string | null;
+  forecastEndTime: string | null;
+  available: boolean;
+  unavailableReason: string | null;
+  forecastStartTime: string | null;
   horizonMinutes: number;
   timestepMinutes: number;
-  createdAt: string;
-  status: 'COMPLETED';
-  dataSource: 'MOCK';
+  createdAt: string | null;
+  status: string;
+  dataSource: string;
   sourceStations: string[];
 }
 
@@ -122,8 +142,8 @@ export interface ForecastValue {
   runId: string;
   nodeId: string;
   timestamp: string;
-  waterLevel: number;
-  dataSource: 'MOCK_GNN_LSTM';
+  waterLevel: number | null;
+  dataSource: 'MODEL_IDW';
 }
 
 export interface EvaluatedSimulationNode {
@@ -137,6 +157,10 @@ export interface EvaluatedSimulationNode {
   cumulativeTravelTimeMinutes: number;
   distanceFromStartKm: number;
   waterLevelM: number | null;
+  lowerWaterLevelM?: number | null;
+  upperWaterLevelM?: number | null;
+  assessmentWaterLevelM?: number | null;
+  assessmentBedElevationM?: number | null;
   channelBedElevationM: number | null;
   availableDepthM: number | null;
   vesselDraftM: number | null;
@@ -145,13 +169,13 @@ export interface EvaluatedSimulationNode {
   requiredUKCM: number;
   status: SimulationCondition;
   reason: string;
-  dataMode: 'MOCK';
+  dataMode: 'MOCK' | 'LIVE_WITH_ASSUMPTIONS' | 'HISTORICAL_WITH_ASSUMPTIONS';
 }
 
 export interface SimulationConfiguration {
   requiredUKC: number;
   speedStep: number;
-  simulationMode: 'DEMO';
+  simulationMode: 'LIVE' | 'HISTORICAL' | 'AUTO';
 }
 
 export interface SimulationDefaults {
@@ -163,9 +187,11 @@ export interface SimulationDefaults {
 }
 
 export interface SimulationConfig {
-  dataMode: 'MOCK';
+  pipelineIssue?: string | null;
+  dataMode: 'MOCK' | 'LIVE_WITH_ASSUMPTIONS' | 'HISTORICAL_WITH_ASSUMPTIONS';
   dataNotice: string;
-  model: 'GNN-LSTM';
+  forecastIssue?: string | null;
+  model: string;
   routes: SimulationRoute[];
   vessels: SimulationVessel[];
   forecastRuns: ForecastRun[];
@@ -173,6 +199,7 @@ export interface SimulationConfig {
 }
 
 export interface SimulationRunRequest {
+  contextVersion?: string;
   routeId: string;
   vesselId: string;
   departureTime: string;
@@ -186,6 +213,10 @@ export interface TimelineEvent {
   time: string;
   distanceKm: number;
   waterLevelM: number | null;
+  lowerWaterLevelM?: number | null;
+  upperWaterLevelM?: number | null;
+  assessmentWaterLevelM?: number | null;
+  assessmentBedElevationM?: number | null;
   status: SimulationCondition;
 }
 
@@ -215,19 +246,20 @@ export interface SimulationSummary {
 }
 
 export interface DataQuality {
-  forecast: 'MOCK';
-  bathymetry: 'MOCK';
-  vessel: 'MOCK';
-  squat: 'MOCK';
-  ukcRule: 'SCENARIO';
+  forecast: 'MODEL' | 'UNAVAILABLE';
+  bathymetry: 'ASSUMED';
+  vessel: string;
+  squat: 'ASSUMED_FORMULA';
+  ukcRule: 'LOWER_BOUND_SCENARIO';
 }
 
 export interface SimulationResult {
   id: string;
   simulationId: string;
-  model: 'GNN-LSTM';
-  dataMode: 'MOCK';
+  model: string;
+  dataMode: 'MOCK' | 'LIVE_WITH_ASSUMPTIONS' | 'HISTORICAL_WITH_ASSUMPTIONS';
   dataNotice: string;
+  forecastIssue?: string | null;
   route: SimulationRoute;
   vessel: SimulationVessel;
   forecastRun: ForecastRun;
@@ -248,6 +280,10 @@ export interface SimulationResult {
     recommendedSpeedKmh: number;
     travelTimeMinutes: number;
     waterLevelM: number | null;
+  lowerWaterLevelM?: number | null;
+  upperWaterLevelM?: number | null;
+  assessmentWaterLevelM?: number | null;
+  assessmentBedElevationM?: number | null;
     availableDepthM: number | null;
     draftM: number | null;
     squatM: number | null;
@@ -267,9 +303,13 @@ export interface WaterLevelReading {
   nodeId: string;
   timestamp: string;
   waterLevelM: number | null;
-  interpolation: 'LINEAR_15_MINUTE';
-  model: 'GNN-LSTM';
-  dataMode: 'MOCK';
+  lowerWaterLevelM?: number | null;
+  upperWaterLevelM?: number | null;
+  assessmentWaterLevelM?: number | null;
+  assessmentBedElevationM?: number | null;
+  interpolation: 'LINEAR_15_MINUTE_IDW';
+  model: string;
+  dataMode: 'MOCK' | 'LIVE_WITH_ASSUMPTIONS' | 'HISTORICAL_WITH_ASSUMPTIONS';
 }
 
 export interface CurrentSimulationState {
@@ -281,6 +321,10 @@ export interface CurrentSimulationState {
   routeProgress: number;
   speedKmh: number;
   waterLevelM: number | null;
+  lowerWaterLevelM?: number | null;
+  upperWaterLevelM?: number | null;
+  assessmentWaterLevelM?: number | null;
+  assessmentBedElevationM?: number | null;
   squatM: number | null;
   ukcM: number | null;
   status: SimulationCondition;

@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
 
 from .mock_journey_data import (
     MOCK_DATA_NOTICE,
-    NODES,
-    SEGMENTS,
     get_forecast_run,
     get_route,
     get_vessel,
@@ -54,7 +52,7 @@ def calculate_squat(
 ) -> float | None:
     """Replaceable mock technical model; squat rises quadratically with speed."""
     draft = get_draft(vessel, segment)
-    if draft is None or water_depth_m <= 0:
+    if draft is None or water_depth_m <= 0 or not vessel.get("widthM"):
         return None
     vessel_factor = (draft / 2.0) ** 1.2 * (float(vessel["widthM"]) / 10.0) ** 0.25
     depth_factor = (3.0 / max(water_depth_m, 1.0)) ** 1.25
@@ -80,8 +78,11 @@ def evaluate_segment_condition(
 def _speed_candidates(
     segment: dict[str, Any], vessel: dict[str, Any], speed_step: float
 ) -> list[float]:
-    upper = min(float(segment["maxSpeedKmh"]), float(vessel["maxSpeedKmh"]))
+    upper = min(float(segment["maxSpeedKmh"]), float(vessel["maxSpeedKmh"]),
+                float(segment["defaultSpeedKmh"]), float(vessel["defaultSpeedKmh"]))
     lower = max(float(segment["minSpeedKmh"]), float(vessel["minSpeedKmh"]))
+    if lower > upper:
+        return []
     values: list[float] = []
     speed = upper
     while speed >= lower - 1e-8:
@@ -100,18 +101,40 @@ def _evaluate_candidate(
     speed_kmh: float,
     forecast_run_id: str,
     required_ukc: float,
+    water_level_provider: Callable = get_water_level,
 ) -> dict[str, Any]:
+    required_ukc = max(required_ukc, float(segment.get("requiredUKCM") or 0))
     travel_minutes = calculate_travel_time(float(segment["lengthKm"]), speed_kmh)
     arrival = start_time + timedelta(minutes=travel_minutes)
-    water_level = get_water_level(str(segment["endNodeId"]), arrival, forecast_run_id)
+    raw_level = water_level_provider(str(segment["endNodeId"]), arrival, forecast_run_id)
+    reading = raw_level if isinstance(raw_level, dict) else {"predicted": raw_level, "lower": raw_level, "upper": raw_level}
+    water_level = reading["predicted"]
+    assessment_level = reading["lower"]
+    # A conservative envelope over both endpoints and every forecast knot
+    # bounds the whole assumed segment, including dips between arrival times.
+    if isinstance(raw_level, dict):
+        times = [start_time, arrival]
+        cursor = start_time.replace(minute=(start_time.minute // 15) * 15, second=0, microsecond=0) + timedelta(minutes=15)
+        while cursor < arrival:
+            times.append(cursor)
+            cursor += timedelta(minutes=15)
+        sampled = []
+        for at in times:
+            start_reading = water_level_provider(str(segment["startNodeId"]), at, forecast_run_id)
+            end_reading = water_level_provider(str(segment["endNodeId"]), at, forecast_run_id)
+            left, right = start_reading["lower"], end_reading["lower"]
+            sampled.append(None if left is None or right is None else min(left, right))
+        assessment_level = min(sampled) if all(value is not None for value in sampled) else None
     draft = get_draft(vessel, segment)
     bed = segment.get("channelBedElevationM")
-    if water_level is None or draft is None or bed is None:
+    if water_level is None or assessment_level is None or draft is None or bed is None:
         return {
             "speedKmh": speed_kmh,
             "travelTimeMinutes": round(travel_minutes, 2),
             "arrivalTime": arrival.isoformat(),
             "waterLevelM": water_level,
+            "lowerWaterLevelM": reading["lower"], "upperWaterLevelM": reading["upper"],
+            "assessmentWaterLevelM": assessment_level,
             "availableDepthM": None,
             "draftM": draft,
             "squatM": None,
@@ -120,7 +143,7 @@ def _evaluate_candidate(
             "passes": False,
             "status": "INSUFFICIENT_DATA",
         }
-    available_depth = calculate_available_depth(float(water_level), float(bed))
+    available_depth = calculate_available_depth(float(assessment_level), float(bed))
     squat = calculate_squat(
         vessel=vessel,
         segment=segment,
@@ -132,18 +155,23 @@ def _evaluate_candidate(
         draft_m=draft,
         squat_m=squat,
     )
+    threshold = segment.get("minimumWaterLevelM")
+    passes = ukc is not None and ukc >= required_ukc and (threshold is None or assessment_level >= threshold)
     return {
         "speedKmh": speed_kmh,
         "travelTimeMinutes": round(travel_minutes, 2),
         "arrivalTime": arrival.isoformat(),
         "waterLevelM": round(float(water_level), 3),
+        "lowerWaterLevelM": reading["lower"], "upperWaterLevelM": reading["upper"],
+        "assessmentWaterLevelM": assessment_level,
         "availableDepthM": round(available_depth, 3),
         "draftM": round(draft, 3),
         "squatM": squat,
         "ukcM": ukc,
         "requiredUKCM": required_ukc,
-        "passes": ukc is not None and ukc >= required_ukc,
-        "status": "SAFE" if ukc is not None and ukc >= required_ukc else "RESTRICTED",
+        "passes": passes,
+        "status": "RESTRICTED" if available_depth <= 0 else "INSUFFICIENT_DATA" if ukc is None else "SAFE" if passes else "RESTRICTED",
+        "reason": "Cận dưới mực nước nằm dưới cao độ đáy giả định của đoạn; không thể đi qua." if available_depth <= 0 else None,
     }
 
 
@@ -155,12 +183,14 @@ def find_recommended_speed(
     forecast_run_id: str,
     required_ukc: float,
     speed_step: float,
+    water_level_provider: Callable = get_water_level,
 ) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     candidates = _speed_candidates(segment, vessel, speed_step)
     initial_speed = min(
         float(segment["defaultSpeedKmh"]),
         float(segment["maxSpeedKmh"]),
         float(vessel["maxSpeedKmh"]),
+        float(vessel["defaultSpeedKmh"]),
     )
     initial = _evaluate_candidate(
         segment=segment,
@@ -169,6 +199,7 @@ def find_recommended_speed(
         speed_kmh=initial_speed,
         forecast_run_id=forecast_run_id,
         required_ukc=required_ukc,
+        water_level_provider=water_level_provider,
     )
     evaluations = [
         _evaluate_candidate(
@@ -178,14 +209,22 @@ def find_recommended_speed(
             speed_kmh=speed,
             forecast_run_id=forecast_run_id,
             required_ukc=required_ukc,
+            water_level_provider=water_level_provider,
         )
         for speed in candidates
     ]
+    if not evaluations:
+        initial["passes"] = False
+        initial["status"] = "INSUFFICIENT_DATA"
+        initial["ukcM"] = None
+        return initial, initial, [initial]
     feasible = next((item for item in evaluations if item["passes"]), None)
     if feasible is not None:
         return initial, feasible, evaluations
-    missing = next((item for item in evaluations if item["status"] == "INSUFFICIENT_DATA"), None)
-    return initial, missing or evaluations[-1], evaluations
+    # Without a feasible replacement, retain the configured speed for the
+    # rejected scenario. Slowing anyway invents an adjustment that did not
+    # satisfy UKC and can push later ETAs outside the forecast horizon.
+    return initial, initial, evaluations
 
 
 def recalculate_downstream(
@@ -196,15 +235,20 @@ def recalculate_downstream(
     forecast_run_id: str,
     required_ukc: float,
     speed_step: float,
+    water_level_provider: Callable = get_water_level,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Evaluate ordered segments; each selected speed shifts every later timestamp."""
     segment_results: list[dict[str, Any]] = []
     node_results: list[dict[str, Any]] = []
-    first_node = NODES[0]
-    first_level = get_water_level(first_node["id"], departure_time, forecast_run_id)
+    route_nodes = route["nodes"]
+    first_node = route_nodes[0]
+    raw_first = water_level_provider(first_node["id"], departure_time, forecast_run_id)
+    first_reading = raw_first if isinstance(raw_first, dict) else {"predicted": raw_first, "lower": raw_first, "upper": raw_first}
+    first_level = first_reading["predicted"]
+    first_assessment = first_reading["lower"]
     first_depth = (
-        calculate_available_depth(first_level, float(first_node["channelBedElevationM"]))
-        if first_level is not None
+        calculate_available_depth(first_assessment, float(first_node["channelBedElevationM"]))
+        if first_assessment is not None
         else None
     )
     first_ukc = (
@@ -212,7 +256,10 @@ def recalculate_downstream(
         if first_depth is not None and vessel.get("draftM") is not None
         else None
     )
-    first_status = evaluate_segment_condition(ukc_m=first_ukc, required_ukc_m=required_ukc)
+    first_required_ukc = max(required_ukc, first_node.get("minimumClearanceM") or 0)
+    first_status = evaluate_segment_condition(ukc_m=first_ukc, required_ukc_m=first_required_ukc)
+    if first_assessment is not None and first_node.get("minimumWaterLevelM") is not None and first_assessment < first_node["minimumWaterLevelM"]:
+        first_status = "RESTRICTED"
     node_results.append(
         {
             "nodeId": first_node["id"],
@@ -225,12 +272,15 @@ def recalculate_downstream(
             "cumulativeTravelTimeMinutes": 0.0,
             "distanceFromStartKm": first_node["distanceFromStartKm"],
             "waterLevelM": round(first_level, 3) if first_level is not None else None,
+            "lowerWaterLevelM": first_reading["lower"], "upperWaterLevelM": first_reading["upper"],
+            "assessmentWaterLevelM": first_assessment, "assessmentBedElevationM": first_node["channelBedElevationM"],
             "channelBedElevationM": first_node["channelBedElevationM"],
             "availableDepthM": round(first_depth, 3) if first_depth is not None else None,
             "vesselDraftM": vessel.get("draftM"),
             "squatM": 0.0 if first_depth is not None else None,
             "ukcM": first_ukc,
-            "requiredUKCM": required_ukc,
+            "requiredUKCM": first_required_ukc,
+            "minimumWaterLevelM": first_node.get("minimumWaterLevelM"),
             "status": first_status,
             "reason": "Điểm khởi hành của kịch bản mô phỏng.",
             "dataMode": "MOCK",
@@ -239,7 +289,7 @@ def recalculate_downstream(
 
     current_time = departure_time
     cumulative_minutes = 0.0
-    for segment, end_node in zip(SEGMENTS, NODES[1:]):
+    for segment, end_node in zip(route["segments"], route_nodes[1:]):
         initial, selected, candidate_evaluations = find_recommended_speed(
             segment=segment,
             vessel=vessel,
@@ -247,21 +297,24 @@ def recalculate_downstream(
             forecast_run_id=forecast_run_id,
             required_ukc=required_ukc,
             speed_step=speed_step,
+            water_level_provider=water_level_provider,
         )
         adjusted = float(selected["speedKmh"]) < float(initial["speedKmh"]) - 1e-8
         status = evaluate_segment_condition(
-            ukc_m=selected["ukcM"], required_ukc_m=required_ukc, adjusted=adjusted
+            ukc_m=selected["ukcM"], required_ukc_m=selected["requiredUKCM"], adjusted=adjusted
         )
         if selected["status"] == "INSUFFICIENT_DATA":
             status = "INSUFFICIENT_DATA"
+        elif selected["status"] == "RESTRICTED":
+            status = "RESTRICTED"
         time_increase = max(
             0.0,
             float(selected["travelTimeMinutes"]) - float(initial["travelTimeMinutes"]),
         )
         if status == "RESTRICTED":
-            reason = f"Không tìm được tốc độ khả thi trong giới hạn cấu hình cho {segment['name']}."
+            reason = selected.get("reason") or f"Không tìm được tốc độ khả thi trong giới hạn cấu hình cho {segment['name']}."
         elif status == "INSUFFICIENT_DATA":
-            reason = "Chưa đủ cơ sở đánh giá do thiếu mực nước, cao độ đáy hoặc thông số tàu."
+            reason = "Thiếu dự báo/cận dưới trong thời gian đi qua, cao độ đáy hoặc chiều rộng/mớn nước tàu."
         elif adjusted:
             reason = "Giảm tốc để đáp ứng UKC theo kịch bản mô phỏng."
         elif status == "WARNING":
@@ -276,13 +329,15 @@ def recalculate_downstream(
             "travelTimeMinutes": selected["travelTimeMinutes"],
             "arrivalTime": selected["arrivalTime"],
             "waterLevelM": selected["waterLevelM"],
+            "lowerWaterLevelM": selected["lowerWaterLevelM"], "upperWaterLevelM": selected["upperWaterLevelM"],
+            "assessmentWaterLevelM": selected["assessmentWaterLevelM"],
             "availableDepthM": selected["availableDepthM"],
             "draftM": selected["draftM"],
             "initialSquatM": initial["squatM"],
             "squatM": selected["squatM"],
             "initialUKCM": initial["ukcM"],
             "ukcM": selected["ukcM"],
-            "requiredUKCM": required_ukc,
+            "requiredUKCM": selected["requiredUKCM"],
             "status": status,
             "speedAdjusted": adjusted,
             "timeIncreaseMinutes": round(time_increase, 2),
@@ -292,7 +347,7 @@ def recalculate_downstream(
         }
         segment_results.append(result)
         current_time = datetime.fromisoformat(str(selected["arrivalTime"]))
-        cumulative_minutes += float(selected["travelTimeMinutes"])
+        cumulative_minutes = (current_time - departure_time).total_seconds() / 60
         node_results.append(
             {
                 "nodeId": end_node["id"],
@@ -305,12 +360,16 @@ def recalculate_downstream(
                 "cumulativeTravelTimeMinutes": round(cumulative_minutes, 2),
                 "distanceFromStartKm": end_node["distanceFromStartKm"],
                 "waterLevelM": selected["waterLevelM"],
+                "lowerWaterLevelM": selected["lowerWaterLevelM"], "upperWaterLevelM": selected["upperWaterLevelM"],
+                "assessmentWaterLevelM": selected["assessmentWaterLevelM"],
+                "assessmentBedElevationM": segment["channelBedElevationM"],
                 "channelBedElevationM": end_node["channelBedElevationM"],
                 "availableDepthM": selected["availableDepthM"],
                 "vesselDraftM": selected["draftM"],
                 "squatM": selected["squatM"],
                 "ukcM": selected["ukcM"],
-                "requiredUKCM": required_ukc,
+                "requiredUKCM": selected["requiredUKCM"],
+                "minimumWaterLevelM": segment.get("minimumWaterLevelM"),
                 "status": status,
                 "reason": reason,
                 "dataMode": "MOCK",
@@ -383,17 +442,18 @@ def build_warnings(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def build_simulation_summary(
     *, route: dict[str, Any], departure: datetime, segments: list[dict[str, Any]], nodes: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    total_minutes = sum(float(item["travelTimeMinutes"]) for item in segments)
+    total_minutes = (datetime.fromisoformat(nodes[-1]["arrivalTime"]) - departure).total_seconds() / 60
     speeds = [float(item["recommendedSpeedKmh"]) for item in segments]
     ukcs = [float(item["ukcM"]) for item in segments if item["ukcM"] is not None]
-    warning_count = sum(item["status"] == "WARNING" for item in segments)
-    restricted_count = sum(item["status"] == "RESTRICTED" for item in segments)
-    insufficient_count = sum(item["status"] == "INSUFFICIENT_DATA" for item in segments)
+    evaluated = [nodes[0], *segments]
+    warning_count = sum(item["status"] == "WARNING" for item in evaluated)
+    restricted_count = sum(item["status"] == "RESTRICTED" for item in evaluated)
+    insufficient_count = sum(item["status"] == "INSUFFICIENT_DATA" for item in evaluated)
     overall = (
-        "RESTRICTED"
-        if restricted_count
-        else "INSUFFICIENT_DATA"
+        "INSUFFICIENT_DATA"
         if insufficient_count
+        else "RESTRICTED"
+        if restricted_count
         else "CAUTION"
         if warning_count
         else "SUITABLE"
@@ -422,10 +482,11 @@ def run_simulation(
     departure_time: datetime,
     forecast_run_id: str,
     configuration: dict[str, Any],
+    context: Any = None,
 ) -> dict[str, Any]:
-    route = get_route(route_id)
-    vessel = get_vessel(vessel_id)
-    forecast_run = get_forecast_run(forecast_run_id)
+    route = context.route if context else get_route(route_id)
+    vessel = context.vessel if context else get_vessel(vessel_id)
+    forecast_run = context.forecast if context else get_forecast_run(forecast_run_id)
     if route is None:
         raise ValueError("Không tìm thấy tuyến mô phỏng")
     if vessel is None:
@@ -448,12 +509,13 @@ def run_simulation(
         forecast_run_id=forecast_run_id,
         required_ukc=required_ukc,
         speed_step=speed_step,
+        water_level_provider=context.water_level if context else get_water_level,
     )
     summary = build_simulation_summary(
         route=route, departure=departure_time, segments=segments, nodes=nodes
     )
     simulation_id = f"sim-{uuid.uuid4().hex[:12]}"
-    return {
+    result = {
         "id": simulation_id,
         "simulationId": simulation_id,
         "model": "GNN-LSTM",
@@ -489,6 +551,18 @@ def run_simulation(
         "downstreamRecalculated": True,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
     }
+    if context:
+        from .journey_context import NOTICE
+        result.update(model=forecast_run["modelName"], dataMode="LIVE_WITH_ASSUMPTIONS", dataNotice=NOTICE,
+                      forecastIssue=context.snapshot.issue, assumptionVersion=route["assumptionVersion"], contextVersion=context.version)
+        if context.snapshot.historical:
+            result["dataMode"] = "HISTORICAL_WITH_ASSUMPTIONS"
+        result["dataQuality"] = {"forecast": "MODEL" if not context.snapshot.issue else "UNAVAILABLE",
+                                 "bathymetry": "ASSUMED", "vessel": vessel["dataSource"],
+                                 "squat": "ASSUMED_FORMULA", "ukcRule": "LOWER_BOUND_SCENARIO"}
+        for item in [*segments, *nodes]:
+            item["dataMode"] = result["dataMode"]
+    return result
 
 
 def run_mock_simulation(

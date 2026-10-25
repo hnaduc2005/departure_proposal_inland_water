@@ -12,7 +12,7 @@ export const NodeDetailDrawer: React.FC<NodeDetailDrawerProps> = ({ node, onClos
   if (!node) return null;
 
   return (
-    <div style={{
+    <div className="node-detail-drawer" style={{
       position: 'absolute',
       top: '16px',
       right: '16px',

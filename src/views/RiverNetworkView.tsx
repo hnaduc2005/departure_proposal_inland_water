@@ -16,7 +16,7 @@ export const RiverNetworkView: React.FC = () => {
             Trực quan hóa cấu trúc đồ thị mạng giao thông thủy ĐBSCL được trích xuất từ 33.395 tọa độ file CSV
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div className="button-row">
           <StatusBadge type="Normal" label="Network CSV: 2.519 polylines" />
           <StatusBadge type="Normal" label="Dữ liệu mạng sông CSV" />
         </div>

@@ -166,7 +166,7 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [loading, data, miniMap, onNodeClick, selectedNodeId]);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height }}>
+    <div className="map-view" style={{ position: 'relative', width: '100%', height }}>
       {loading && (
         <div style={{
           position: 'absolute',
@@ -185,7 +185,7 @@ export const MapView: React.FC<MapViewProps> = ({
       <div ref={mapContainerRef} style={{ width: '100%', height: '100%', borderRadius: 'var(--radius-md)' }} />
       
       {!miniMap && (
-        <div style={{
+        <div className="map-legend" style={{
           position: 'absolute',
           bottom: '16px',
           left: '16px',

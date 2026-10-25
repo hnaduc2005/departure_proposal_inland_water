@@ -1,37 +1,26 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StatusBadge } from './StatusBadge';
-import { Clock, Layers } from 'lucide-react';
+import { Clock, Layers, Menu } from 'lucide-react';
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  navigationOpen: boolean;
+  onToggleNavigation: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({ navigationOpen, onToggleNavigation }) => {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   return (
-    <header style={{
-      height: '64px',
-      backgroundColor: '#FFFFFF',
-      borderBottom: '1px solid var(--border-color)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      padding: '0 24px',
-      zIndex: 10
-    }}>
-      {/* Left system title info */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Layers size={22} color="#0284C7" />
-          <h1 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
-            HỆ THỐNG HỖ TRỢ XÁC ĐỊNH THỜI ĐIỂM KHỜI HÀNH TÀU THỦY NỘI ĐỊA — ĐBSCL
-          </h1>
-        </div>
-        <StatusBadge type="Demo" label="" />
+    <header className="app-header">
+      <button className="navigation-toggle icon-button" onClick={onToggleNavigation} aria-label="Mở danh mục chức năng" aria-expanded={navigationOpen} aria-controls="app-sidebar"><Menu size={22} /></button>
+      <div className="header-primary">
+        <div className="header-title"><Layers size={22} aria-hidden="true" /><h1><span className="header-title-full">Hệ thống hỗ trợ xác định thời điểm khởi hành tàu thủy nội địa — ĐBSCL</span><span className="header-title-short">Hỗ trợ khởi hành tàu thủy</span></h1></div>
+        <StatusBadge type="Demo" label="Luồng tuyến giả định" />
       </div>
-
-      {/* Right side operational status */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '20px', fontSize: '0.8rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
-          <Clock size={16} color="#0284C7" />
-          <span>Thời gian hệ thống: <strong style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>12:06 24/08/2026</strong></span>
-        </div>
-      </div>
+      <div className="header-clock"><Clock size={16} aria-hidden="true" /><div><span>Giờ Việt Nam</span><time dateTime={now.toISOString()}>{now.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}</time></div></div>
     </header>
   );
 };

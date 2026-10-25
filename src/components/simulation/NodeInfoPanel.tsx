@@ -21,12 +21,13 @@ export function NodeInfoPanel({ node }: NodeInfoPanelProps) {
       <div className="sim-node-metrics">
         <div><Ruler size={15} /><span>Khoảng cách</span><strong>{node.distanceFromStartKm.toFixed(1)} km</strong></div>
         <div><MapPin size={15} /><span>Dự kiến đi qua</span><strong>{formatSimulationTime(node.arrivalTime)}</strong></div>
-        <div><Droplets size={15} /><span>Mực nước mock</span><strong>{node.waterLevelM?.toFixed(2) ?? '—'} m</strong></div>
-        <div><Waves size={15} /><span>Độ sâu khả dụng</span><strong>{node.availableDepthM?.toFixed(2) ?? '—'} m</strong></div>
+        <div><Droplets size={15} /><span>Mực nước dự báo</span><strong>{node.waterLevelM?.toFixed(2) ?? '—'} m</strong></div>
+        <div><Waves size={15} /><span>Độ sâu đánh giá (cận dưới)</span><strong>{node.availableDepthM?.toFixed(2) ?? '—'} m</strong></div>
       </div>
       <div className="sim-clearance-strip"><span>Mớn nước <strong>{node.vesselDraftM?.toFixed(2) ?? '—'} m</strong></span><span>Squat <strong>{node.squatM?.toFixed(2) ?? '—'} m</strong></span><span><Anchor size={12} /> UKC <strong>{node.ukcM?.toFixed(2) ?? '—'} m</strong></span></div>
+      <small className="sim-mock-note">Mực nước đánh giá đoạn: {node.assessmentWaterLevelM?.toFixed(2) ?? '—'} m · đáy đánh giá: {node.assessmentBedElevationM?.toFixed(2) ?? '—'} m.</small>
       <p className="sim-condition-reason">{node.reason}</p>
-      <small className="sim-mock-note">Dữ liệu giả lập — không dùng cho điều hành thực tế.</small>
+      <small className="sim-mock-note">Dự báo model; đáy luồng và công thức squat giả định.</small>
     </section>
   );
 }

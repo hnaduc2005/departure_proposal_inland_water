@@ -5,6 +5,7 @@ import type {
   SimulationRunRequest,
   WaterLevelReading,
 } from '../types/simulation';
+import { api } from './api';
 
 class SimulationApiError extends Error {
   status: number;
@@ -31,6 +32,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const simulationApi = {
+  refreshForecast: () => api.runPipeline(),
   getConfig: () => request<SimulationConfig>('/config'),
 
   run: (payload: SimulationRunRequest) => request<SimulationResult>('/run', {
@@ -51,8 +53,8 @@ export const simulationApi = {
     return response.json() as Promise<ForecastRun[]>;
   },
 
-  getWaterLevel: (nodeId: string, timestamp: string) => {
-    const params = new URLSearchParams({ node_id: nodeId, timestamp });
+  getWaterLevel: (nodeId: string, timestamp: string, forecastRunId: string) => {
+    const params = new URLSearchParams({ node_id: nodeId, timestamp, forecast_run_id: forecastRunId });
     return request<WaterLevelReading>(`/water-level?${params}`);
   },
 };

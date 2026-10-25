@@ -60,19 +60,40 @@ VESSEL_SPEED_SOURCE_URL = (
     "Mekong-Delta-Transport-Infrastructure-Development-Project-"
     "Beneficiary-Impact-Assessment-Consolidated-Report.pdf"
 )
-VESSEL_SOURCE_NOTE = (
-    "DWT, mớn nước và TEU theo Bảng 2.4 của World Bank (2024); dùng cận trên "
-    "mớn nước. Tốc độ 12–15 km/h theo đánh giá đội tàu ĐBSCL của World Bank. "
-    "UKC 0,30 m là giả định nghiên cứu mặc định, phải thay bằng hồ sơ tàu và "
-    "quy định của đơn vị khai thác trước vận hành thực tế."
+MRC_VESSEL_URL = (
+    "https://staging.mrcmekong.org/?document_id=01FKR5T6KMGCYMUNW6VJAISYUFWYJZXR5H"
+    "&download_document=1&name=Standardization-of-a-vessel-and-waterway-classification-in-the-MRC.pdf#page=66"
+)
+JICA_VESSEL_URL = "https://openjicareport.jica.go.jp/pdf/12129292_02.pdf#page=106"
+VESSEL_SCENARIO_NOTE = (
+    "Hồ sơ tham chiếu, không phải hồ sơ đăng kiểm của một tàu cụ thể. "
+    "Tốc độ kịch bản được chọn trong khoảng 12–15 km/h của báo cáo World Bank về vận tải ĐBSCL; "
+    "không phải tốc độ được công bố riêng cho tàu này. UKC 0,30 m và công thức squat là giả định nghiên cứu. "
+    "Nguồn khoảng tốc độ: " + VESSEL_SPEED_SOURCE_URL
 )
 
 VESSELS = [
-    dict(id="v1", name="Hồ sơ tham chiếu sà lan 1.000 DWT", vessel_type="Sà lan container (tham chiếu)", capacity_ton=1000, capacity_teu=80, draft_m=2.6, speed_kmh=15, minimum_under_keel_clearance_m=0.3, configuration_basis="published_reference", source_url=VESSEL_REFERENCE_URL, source_note=VESSEL_SOURCE_NOTE),
-    dict(id="v2", name="Hồ sơ tham chiếu sà lan 1.500 DWT", vessel_type="Sà lan container (tham chiếu)", capacity_ton=1500, capacity_teu=120, draft_m=3.0, speed_kmh=14, minimum_under_keel_clearance_m=0.3, configuration_basis="published_reference", source_url=VESSEL_REFERENCE_URL, source_note=VESSEL_SOURCE_NOTE),
-    dict(id="v3", name="Hồ sơ tham chiếu sà lan 2.000 DWT", vessel_type="Sà lan container (tham chiếu)", capacity_ton=2000, capacity_teu=160, draft_m=3.8, speed_kmh=13, minimum_under_keel_clearance_m=0.3, configuration_basis="published_reference", source_url=VESSEL_REFERENCE_URL, source_note=VESSEL_SOURCE_NOTE),
-    dict(id="v4", name="Hồ sơ tham chiếu sà lan 3.000 DWT", vessel_type="Sà lan container (tham chiếu)", capacity_ton=3000, capacity_teu=240, draft_m=4.0, speed_kmh=12, minimum_under_keel_clearance_m=0.3, configuration_basis="published_reference", source_url=VESSEL_REFERENCE_URL, source_note=VESSEL_SOURCE_NOTE),
+    dict(id="v1", name="Sà lan hàng 1.000 tấn — tham chiếu MRC", vessel_type="Sà lan hàng (phân lớp Việt Nam)",
+         capacity_ton=1000, capacity_teu=None, draft_m=3.3, length_m=60, width_m=10, speed_kmh=15,
+         minimum_under_keel_clearance_m=0.3, configuration_basis="published_reference", source_url=MRC_VESSEL_URL,
+         source_note="MRC (12/2023), Standardization of a vessel and waterway classification in the Mekong River Basin, Bảng 40, tr. 53 (PDF 66), lớp IVa: 1.000 tấn, L=60 m, B=10 m, T=3,30 m. Bảng phân lớp dựa trên tàu đăng ký Việt Nam, dữ liệu nhóm công tác 01/2019; không công bố TEU. " + VESSEL_SCENARIO_NOTE),
+    dict(id="v2", name="Sà lan container 1.500 DWT — tham chiếu JICA", vessel_type="Sà lan container (trung bình đội tàu khảo sát)",
+         capacity_ton=1500, capacity_teu=73, draft_m=3.6, length_m=60, width_m=11.5, speed_kmh=14,
+         minimum_under_keel_clearance_m=0.3, configuration_basis="published_reference", source_url=JICA_VESSEL_URL,
+         source_note="JICA (09/2013), Preparatory Survey for Phnom Penh New Port SEZ and Associated Facilities, Final Report, Bảng 3.3-33, tr. 3-80 (PDF phần 02, trang 106): 1.500 DWT, LOA=60 m, B=11,5 m, T=3,6 m, 73 TEU; trung bình sà lan container ghé cảng. " + VESSEL_SCENARIO_NOTE),
+    dict(id="v3", name="Sà lan hàng 2.000 tấn — tham chiếu MRC", vessel_type="Sà lan hàng (phân lớp Việt Nam)",
+         capacity_ton=2000, capacity_teu=None, draft_m=3.9, length_m=59.5, width_m=11.6, speed_kmh=13,
+         minimum_under_keel_clearance_m=0.3, configuration_basis="published_reference", source_url=MRC_VESSEL_URL,
+         source_note="MRC (12/2023), Standardization of a vessel and waterway classification in the Mekong River Basin, Bảng 40, tr. 53 (PDF 66), lớp IIIb: 2.000 tấn, L=59,5 m, B=11,6 m, T=3,90 m. Bảng phân lớp dựa trên tàu đăng ký Việt Nam, dữ liệu nhóm công tác 01/2019; không công bố TEU. " + VESSEL_SCENARIO_NOTE),
+    dict(id="v4", name="Sà lan container 3.000 DWT — tham chiếu JICA", vessel_type="Sà lan container (tàu thiết kế tham chiếu)",
+         capacity_ton=3000, capacity_teu=137, draft_m=3.6, length_m=85, width_m=11.5, speed_kmh=12,
+         minimum_under_keel_clearance_m=0.3, configuration_basis="published_reference", source_url=JICA_VESSEL_URL,
+         source_note="JICA (09/2013), Preparatory Survey for Phnom Penh New Port SEZ and Associated Facilities, Final Report, Bảng 3.3-33, tr. 3-80 (PDF phần 02, trang 106): 3.000 DWT, LOA=85 m, B=11,5 m, T=3,6 m, 137 TEU. Đây là tàu thiết kế trung bình giữa sà lan hiện hữu và sà lan lớn tương lai, không phải số đo một tàu thực. " + VESSEL_SCENARIO_NOTE),
 ]
+
+# Only untouched legacy seeded profiles qualify for the sourced replacement.
+_LEGACY_VESSEL_DRAFTS = {"v1": 2.6, "v2": 3.0, "v3": 3.8, "v4": 4.0}
+
 
 ROUTE_PROXY_SOURCE = (
     "backend/data/reference_inputs.json#route_low_water_screening; "
@@ -123,8 +144,20 @@ def seed_reference_data(db: Session) -> None:
             db.add(Station(**values))
 
     for values in VESSELS:
-        if not db.get(Vessel, values["id"]):
+        existing = db.get(Vessel, values["id"])
+        if existing is None:
             db.add(Vessel(**values))
+        elif (existing.configuration_basis == "published_reference"
+              and existing.source_url == VESSEL_REFERENCE_URL
+              and existing.name.startswith("Hồ sơ tham chiếu sà lan")
+              and existing.length_m is None and existing.width_m is None
+              and existing.draft_m == _LEGACY_VESSEL_DRAFTS[existing.id]
+              and existing.capacity_ton == values["capacity_ton"]
+              and existing.capacity_teu == {"v1": 80, "v2": 120, "v3": 160, "v4": 240}[existing.id]
+              and existing.speed_kmh == values["speed_kmh"]
+              and existing.minimum_under_keel_clearance_m == 0.3):
+            for key, value in values.items():
+                setattr(existing, key, value)
 
     db.flush()
 

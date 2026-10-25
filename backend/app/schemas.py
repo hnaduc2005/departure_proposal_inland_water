@@ -287,6 +287,8 @@ class ForecastValueOut(ORMModel):
 
 
 class ForecastRunOut(ORMModel):
+    mode: str = "LIVE"
+    computed_at: str | None = None
     id: str
     model_id: str
     generated_at: datetime
@@ -297,6 +299,13 @@ class ForecastRunOut(ORMModel):
     error_message: str | None = None
     diagnostics: dict[str, Any] = Field(default_factory=dict)
     values: list[ForecastValueOut] = Field(default_factory=list)
+    model_name: str | None = None
+    model_version: str | None = None
+    engine: str | None = None
+    forecast_start_at: datetime | None = None
+    forecast_end_at: datetime | None = None
+    available: bool = False
+    unavailable_reason: str | None = None
 
 
 class MetricOut(ORMModel):
@@ -317,6 +326,8 @@ class DecisionRequest(BaseModel):
     search_end_at: datetime
     step_minutes: int = Field(default=30, ge=5, le=240)
     deadline_at: datetime | None = None
+    forecast_run_id: str | None = Field(default=None, max_length=96)
+    required_ukc_m: float | None = Field(default=None, ge=0.05, le=2)
 
     @field_validator("search_start_at", "search_end_at", "deadline_at")
     @classmethod
@@ -329,6 +340,8 @@ class DecisionRequest(BaseModel):
     def validate_window(self):
         if self.search_end_at <= self.search_start_at:
             raise ValueError("search_end_at must be after search_start_at")
+        if (self.search_end_at - self.search_start_at).total_seconds() > 48 * 3600:
+            raise ValueError("Cửa sổ tìm kiếm không được vượt quá 48 giờ")
         if self.deadline_at and self.deadline_at <= self.search_start_at:
             raise ValueError("deadline_at must be after search_start_at")
         return self
@@ -344,6 +357,14 @@ class JourneyCheckOut(BaseModel):
     constraint_source: str | None = None
     status: str
     reason: str | None = None
+    lower_bound_m: float | None = None
+    upper_bound_m: float | None = None
+    ukc_m: float | None = None
+    squat_m: float | None = None
+    required_ukc_m: float | None = None
+    assessment_level_m: float | None = None
+    assessment_bed_elevation_m: float | None = None
+    context_version: str | None = None
 
 
 class DecisionOptionOut(BaseModel):
@@ -372,6 +393,7 @@ class DecisionRunOut(BaseModel):
     explanations: list[str] = Field(default_factory=list)
     options: list[DecisionOptionOut] = Field(default_factory=list)
     error_message: str | None = None
+    forecast: ForecastRunOut | None = None
 
 
 class PipelineRunOut(ORMModel):

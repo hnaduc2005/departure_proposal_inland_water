@@ -103,6 +103,7 @@ from .seed import (
 )
 from .supplemental import supplemental_status
 from .data_policy import CORE_ENGINES, POLICY_REASON, core_model_allowed, enforce_core_model_policy, policy_summary
+from .journey_context import ForecastSnapshot, JourneyContext, latest_shared_forecast
 
 
 @asynccontextmanager
@@ -233,6 +234,7 @@ def _station_out(db: Session, station: Station) -> StationOut:
 
 
 def _forecast_out(db: Session, run: ForecastRun, include_values: bool = True) -> ForecastRunOut:
+    snapshot = ForecastSnapshot(db, run)
     values: list[ForecastValueOut] = []
     if include_values:
         records = list(
@@ -243,21 +245,28 @@ def _forecast_out(db: Session, run: ForecastRun, include_values: bool = True) ->
             )
         )
         values = [ForecastValueOut.model_validate(item) for item in records]
+        for value in values:
+            value.target_at = ensure_utc(value.target_at)
     return ForecastRunOut(
         id=run.id,
         model_id=run.model_id,
-        generated_at=run.generated_at,
-        data_cutoff_at=run.data_cutoff_at,
+        generated_at=ensure_utc(run.generated_at),
+        data_cutoff_at=ensure_utc(run.data_cutoff_at) if run.data_cutoff_at else None,
         horizon_hours=run.horizon_hours,
         input_observation_count=run.input_observation_count,
         status=run.status,
         error_message=run.error_message,
         diagnostics=json.loads(run.diagnostics_json or "{}"),
         values=values,
+        model_name=snapshot.metadata["modelName"], model_version=snapshot.metadata["modelVersion"],
+        engine=snapshot.metadata["engine"], forecast_start_at=snapshot.start, forecast_end_at=snapshot.end,
+        available=snapshot.issue is None, unavailable_reason=snapshot.issue,
+        mode=snapshot.metadata["mode"], computed_at=snapshot.metadata["computedAt"],
     )
 
 
 def _decision_out(db: Session, run: DecisionRun) -> DecisionRunOut:
+    forecast = db.get(ForecastRun, run.forecast_run_id) if run.forecast_run_id else None
     options = list(
         db.scalars(
             select(DecisionOption)
@@ -270,16 +279,16 @@ def _decision_out(db: Session, run: DecisionRun) -> DecisionRunOut:
         route_id=run.route_id,
         vessel_id=run.vessel_id,
         forecast_run_id=run.forecast_run_id,
-        requested_at=run.requested_at,
+        requested_at=ensure_utc(run.requested_at),
         status=run.status,
-        selected_departure_at=run.selected_departure_at,
-        selected_eta_at=run.selected_eta_at,
+        selected_departure_at=ensure_utc(run.selected_departure_at) if run.selected_departure_at else None,
+        selected_eta_at=ensure_utc(run.selected_eta_at) if run.selected_eta_at else None,
         explanations=json.loads(run.explanation_json or "[]"),
         options=[
             DecisionOptionOut(
                 rank=item.rank,
-                departure_at=item.departure_at,
-                eta_at=item.eta_at,
+                departure_at=ensure_utc(item.departure_at),
+                eta_at=ensure_utc(item.eta_at),
                 duration_minutes=item.duration_minutes,
                 feasible=item.feasible,
                 status=item.status,
@@ -292,6 +301,7 @@ def _decision_out(db: Session, run: DecisionRun) -> DecisionRunOut:
             for item in options
         ],
         error_message=run.error_message,
+        forecast=_forecast_out(db, forecast, include_values=False) if forecast else None,
     )
 
 
@@ -433,6 +443,7 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
         or item.draft_m <= 0
         or item.speed_kmh <= 0
         or item.minimum_under_keel_clearance_m is None
+        or item.width_m is None or item.width_m <= 0
     ]
     active_routes = list(
         db.scalars(
@@ -459,7 +470,7 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
         if waypoint.constraint_basis == "research_proxy"
     ]
     if incomplete_vessels:
-        reasons.append("one or more active vessels lack draft, speed, capacity, or UKC")
+        reasons.append("one or more active vessels lack draft, width, speed, capacity, or UKC")
     if missing_waypoint_constraints:
         reasons.append("one or more active route waypoints lack a navigation constraint")
 
@@ -470,7 +481,7 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
         "incomplete_vessel_ids": incomplete_vessels,
         "missing_waypoint_constraints": missing_waypoint_constraints,
         "research_proxy_waypoints": proxy_waypoints,
-        "advisory_only": bool(proxy_waypoints),
+        "advisory_only": True,
         "catalog": "backend/data/reference_inputs.json",
     }
 
@@ -639,7 +650,7 @@ def update_settings(payload: SystemSettingsUpdate, db: Session = Depends(get_db)
 
 @app.get(f"{config.api_prefix}/vessels", response_model=list[VesselOut])
 def list_vessels(db: Session = Depends(get_db)) -> list[Vessel]:
-    return list(db.scalars(select(Vessel).order_by(Vessel.name)))
+    return list(db.scalars(select(Vessel).order_by(Vessel.id)))
 
 
 @app.post(f"{config.api_prefix}/vessels", response_model=VesselOut, status_code=201)
@@ -1077,14 +1088,10 @@ def activate_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
 @app.get(f"{config.api_prefix}/forecasts/latest", response_model=ForecastRunOut | None)
 def latest_forecast(
     station_id: str | None = None,
+    run_id: str | None = None,
     db: Session = Depends(get_db),
 ) -> ForecastRunOut | None:
-    run = db.scalar(
-        select(ForecastRun)
-        .where(ForecastRun.status.in_(["completed", "partial"]))
-        .order_by(ForecastRun.generated_at.desc())
-        .limit(1)
-    )
+    run = db.get(ForecastRun, run_id) if run_id else latest_shared_forecast(db)
     if not run:
         return None
     output = _forecast_out(db, run)
@@ -1094,13 +1101,8 @@ def latest_forecast(
 
 
 @app.get(f"{config.api_prefix}/forecasts/spatial/latest")
-def latest_spatial_forecast(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    run = db.scalar(
-        select(ForecastRun)
-        .where(ForecastRun.status.in_(["completed", "partial"]))
-        .order_by(ForecastRun.generated_at.desc())
-        .limit(1)
-    )
+def latest_spatial_forecast(forecast_run_id: str | None = None, db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    run = db.get(ForecastRun, forecast_run_id) if forecast_run_id else latest_shared_forecast(db)
     if not run:
         return []
     values = list(
@@ -1112,6 +1114,7 @@ def latest_spatial_forecast(db: Session = Depends(get_db)) -> list[dict[str, Any
     )
     return [
         {
+            "forecast_run_id": run.id,
             "node_key": item.node_key,
             "node_name": item.node_name,
             "latitude": item.latitude,
@@ -1181,12 +1184,26 @@ def recommend_departure(
 
 @app.get(f"{config.api_prefix}/decisions/latest", response_model=DecisionRunOut | None)
 def latest_decision(db: Session = Depends(get_db)) -> DecisionRunOut | None:
+    forecast = latest_shared_forecast(db)
+    if forecast is None or ForecastSnapshot(db, forecast).issue:
+        return None
     run = db.scalar(
         select(DecisionRun)
-        .where(DecisionRun.route_id == OPERATIONAL_CORRIDOR_ROUTE_ID)
+        .where(DecisionRun.route_id == OPERATIONAL_CORRIDOR_ROUTE_ID,
+               DecisionRun.forecast_run_id == forecast.id,
+               DecisionRun.search_end_at >= utc_now())
         .order_by(DecisionRun.requested_at.desc())
         .limit(1)
     )
+    if run:
+        try:
+            option = db.scalar(select(DecisionOption).where(DecisionOption.decision_run_id == run.id).order_by(DecisionOption.id).limit(1))
+            checks = json.loads(option.checks_json) if option else []
+            context = JourneyContext(db, run.route_id, run.vessel_id, forecast.id)
+            if not checks or checks[0].get("context_version") != context.version:
+                return None
+        except (ValueError, KeyError, TypeError):
+            return None
     return _decision_out(db, run) if run else None
 
 
@@ -1209,18 +1226,7 @@ def dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         key = ensure_utc(observed_at).isoformat()
         series_by_time.setdefault(key, {"timestamp": key})[station_id] = level
 
-    forecast = db.scalar(
-        select(ForecastRun)
-        .where(ForecastRun.status.in_(["completed", "partial"]))
-        .order_by(ForecastRun.generated_at.desc())
-        .limit(1)
-    )
-    decision = db.scalar(
-        select(DecisionRun)
-        .where(DecisionRun.route_id == OPERATIONAL_CORRIDOR_ROUTE_ID)
-        .order_by(DecisionRun.requested_at.desc())
-        .limit(1)
-    )
+    forecast = latest_shared_forecast(db)
     provider_count = db.scalar(
         select(func.count()).select_from(ProviderConfig).where(ProviderConfig.enabled.is_(True))
     ) or 0
@@ -1230,7 +1236,7 @@ def dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         stations=stations,
         observation_series=list(series_by_time.values()),
         latest_forecast_run=_forecast_out(db, forecast, include_values=False) if forecast else None,
-        latest_decision=_decision_out(db, decision) if decision else None,
+        latest_decision=latest_decision(db),
         pipeline_status=PipelineStatusOut.model_validate(scheduler.status()),
         network=network_stats(db),
     )

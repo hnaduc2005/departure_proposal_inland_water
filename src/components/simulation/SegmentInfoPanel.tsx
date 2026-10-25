@@ -26,7 +26,7 @@ export function SegmentInfoPanel({ segment, nodes }: SegmentInfoPanelProps) {
       </div>
       <div className="sim-segment-engine-grid">
         <span>Mực nước <strong>{segment.waterLevelM?.toFixed(2) ?? '—'} m</strong></span>
-        <span>Độ sâu khả dụng <strong>{segment.availableDepthM?.toFixed(2) ?? '—'} m</strong></span>
+        <span>Độ sâu đánh giá (cận dưới) <strong>{segment.availableDepthM?.toFixed(2) ?? '—'} m</strong></span>
         <span>Mớn nước <strong>{segment.draftM?.toFixed(2) ?? '—'} m</strong></span>
         <span>Squat <strong>{segment.squatM?.toFixed(2) ?? '—'} m</strong></span>
         <span>UKC <strong>{segment.ukcM?.toFixed(2) ?? '—'} m</strong></span>

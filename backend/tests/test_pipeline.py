@@ -63,10 +63,12 @@ def session_factory():
         engine.dispose()
 
 
-def test_pipeline_forecast_and_sourced_screening_decision(session_factory, monkeypatch):
+def test_pipeline_forecast_and_shared_assumed_route_decision(session_factory, monkeypatch):
     monkeypatch.setattr(pipeline_module, "SessionLocal", session_factory)
     now = floor_to_step(utc_now())
     with session_factory() as db:
+        vessel = db.get(Vessel, "v1")
+        vessel.length_m, vessel.width_m = 60, 10
         station_ids = list(db.scalars(select(Station.id)))
         for station_index, station_id in enumerate(station_ids):
             for step in range(8):
@@ -74,7 +76,7 @@ def test_pipeline_forecast_and_sourced_screening_decision(session_factory, monke
                     Observation(
                         station_id=station_id,
                         observed_at=now - timedelta(minutes=(7 - step) * 15),
-                        water_level_m=2.0 + station_index * 0.03 + step * 0.01,
+                        water_level_m=4.5 + station_index * 0.03 + step * 0.01,
                         quality_status="valid",
                         source="pytest",
                     )
@@ -104,7 +106,8 @@ def test_pipeline_forecast_and_sourced_screening_decision(session_factory, monke
         )
         assert option is not None
         checks = json.loads(option.checks_json)
-        assert all(item["constraint_basis"] == "research_proxy" for item in checks)
+        assert len(checks) == 12
+        assert all(item["constraint_basis"] == "assumed_route" for item in checks)
 
 
 def test_reference_inputs_are_complete_and_sourced(session_factory):
