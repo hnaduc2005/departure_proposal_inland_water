@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.app import model_artifacts
+from backend.app.lstm2_route_runtime import ENGINE_NAME as TWO_STATION_ENGINE_NAME
 from backend.app.lstm_runtime import ENGINE_NAME as LSTM_ENGINE_NAME
 
 
@@ -48,11 +49,15 @@ def test_legacy_existing_absolute_path_is_supported(storage):
     ) == artifact.resolve()
 
 
-def test_packaged_lstm_restores_same_registered_artifact(storage):
+@pytest.mark.parametrize("engine, filename", [
+    (LSTM_ENGINE_NAME, "lstm_5stations_artifacts.zip"),
+    (TWO_STATION_ENGINE_NAME, "lstm2_tidal_route_v1.zip"),
+])
+def test_packaged_lstm_restores_same_registered_artifact(storage, engine, filename):
     project, _ = storage
-    artifact = project / "lstm_5stations_artifacts.zip"
+    artifact = project / filename
     artifact.write_bytes(b"registered model")
-    assert model_artifacts.resolve_model_artifact(registered_model()) == artifact.resolve()
+    assert model_artifacts.resolve_model_artifact(registered_model(engine=engine)) == artifact.resolve()
 
 
 @pytest.mark.parametrize("overrides", [
@@ -67,11 +72,15 @@ def test_packaged_lstm_cannot_replace_unverified_or_different_engine(storage, ov
         model_artifacts.resolve_model_artifact(registered_model(**overrides))
 
 
-def test_packaged_lstm_must_match_registered_checksum(storage):
+@pytest.mark.parametrize("engine, filename", [
+    (LSTM_ENGINE_NAME, "lstm_5stations_artifacts.zip"),
+    (TWO_STATION_ENGINE_NAME, "lstm2_tidal_route_v1.zip"),
+])
+def test_packaged_lstm_must_match_registered_checksum(storage, engine, filename):
     project, _ = storage
-    (project / "lstm_5stations_artifacts.zip").write_bytes(b"different model")
+    (project / filename).write_bytes(b"different model")
     with pytest.raises(ValueError, match="unavailable on this server"):
-        model_artifacts.resolve_model_artifact(registered_model())
+        model_artifacts.resolve_model_artifact(registered_model(engine=engine))
 
 
 def test_corrupted_upload_is_rejected(storage):

@@ -1,5 +1,5 @@
 {
-  "path": "D:/DATANC/1-VMD_Channel_BedLevels_2018 (/VMD_Channel_BedLevels_2018/VMD_Channel_BedLevels_2018.shp",
+  "path": "bathymetry/VMD_Channel_BedLevels_2018.shp",
   "name": "Vietnamese Mekong Delta Channel Bed Elevations 2018",
   "elevation_field": "Z_HonDau_m",
   "vertical_datum": "Hon Dau mean sea level",

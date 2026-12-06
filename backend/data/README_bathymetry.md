@@ -15,7 +15,10 @@ Cài `backend/requirements.txt` vào môi trường Python chạy backend. Ví d
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Tệp `backend/data/bathymetry_source.json` trỏ đến bộ dữ liệu tại `D:/DATANC`.
+Tệp `backend/data/bathymetry_source.json` dùng đường dẫn tương đối tới bộ khảo sát
+đóng kèm trong `backend/data/bathymetry/`. Bộ này gồm nguyên bản `.shp`, `.shx`,
+`.dbf`, `.prj` và `.CPG` từ University of Hull, khảo sát năm 2018, giấy phép
+CC BY-NC-SA 4.0. Backend trên Windows và Linux đọc cùng các tệp này.
 Nếu dùng `NCKH_DATA_DIR`, đặt cấu hình này trong thư mục dữ liệu tương ứng.
 Đổi `path` nếu di chuyển bộ dữ liệu; đường dẫn tương đối tính từ thư mục
 chứa tệp cấu hình. Frontend không gửi đường dẫn tệp tùy ý cho backend.
