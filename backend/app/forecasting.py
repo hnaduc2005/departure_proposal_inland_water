@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .data_policy import enforce_core_model_policy, policy_summary
 from .model_artifacts import resolve_model_artifact
+from .lstm2_route_runtime import ENGINE_NAME as HYBRID_ENGINE_NAME, load_hybrid_model
 
 from .gnn_artifact import (
     ENGINE_NAME as GNN_ENGINE_NAME,
@@ -78,36 +79,12 @@ def ceil_to_step(value: datetime, minutes: int = STEP_MINUTES) -> datetime:
 
 def _active_forecasting_model(db: Session) -> ModelVersion:
     enforce_core_model_policy(db)
-    # The joint model is the primary forecasting lane when activated.  A
-    # temporal model may remain registered as a fallback/baseline.
-    model = db.scalar(
-        select(ModelVersion)
-        .where(
-            ModelVersion.kind == GNN_MODEL_KIND,
-            ModelVersion.active.is_(True),
-            ModelVersion.status == "operational",
-        )
-        .order_by(ModelVersion.updated_at.desc())
-    )
-    if model:
-        if model.engine != GNN_ENGINE_NAME:
-            raise RuntimeError(
-                f"Active joint model engine {model.engine!r} has no runtime adapter"
-            )
-        return model
-
-    model = db.scalar(
-        select(ModelVersion)
-        .where(
-            ModelVersion.kind == "TEMPORAL",
-            ModelVersion.active.is_(True),
-            ModelVersion.status == "operational",
-        )
-        .order_by(ModelVersion.updated_at.desc())
-    )
+    from .forecast_scopes import monitoring_model
+    # This selector is only for monitoring; route forecasts pass their model explicitly.
+    model = monitoring_model(db)
     if not model:
-        raise RuntimeError("No operational temporal forecasting model is active")
-    if model.engine not in {"builtin_seasonal_trend", LSTM_ENGINE_NAME}:
+        raise RuntimeError("No operational five-station monitoring model is active")
+    if model.engine not in {GNN_ENGINE_NAME, LSTM_ENGINE_NAME, "builtin_seasonal_trend"}:
         raise RuntimeError(
             f"Active model engine {model.engine!r} is registered but no runtime adapter is installed"
         )
@@ -115,7 +92,8 @@ def _active_forecasting_model(db: Session) -> ModelVersion:
 
 
 def _station_series(
-    db: Session, station_id: str, start_at: datetime, end_at: datetime, gap_limit: int
+    db: Session, station_id: str, start_at: datetime, end_at: datetime, gap_limit: int,
+    *, observed_only: bool = False,
 ) -> pd.Series:
     rows = list(
         db.execute(
@@ -125,6 +103,7 @@ def _station_series(
                 Observation.quality_status == "valid",
                 Observation.observed_at >= start_at,
                 Observation.observed_at <= end_at,
+                Observation.is_interpolated.is_(False) if observed_only else True,
             )
             .order_by(Observation.observed_at)
         )
@@ -186,7 +165,7 @@ def _lstm_history(
     runtime: LstmRuntimeModel,
     now: datetime,
 ) -> tuple[np.ndarray, dict[str, Station], datetime]:
-    """Return the newest complete 72-hour five-station window.
+    """Return the newest complete 72-hour window for the runtime's stations.
 
     The training artifact explicitly rejects windows that cross missing-data
     gaps. Live inference follows that same contract and never invents new
@@ -207,7 +186,7 @@ def _lstm_history(
         if not station or not station.active:
             raise ValueError(f"Required LSTM station {station_id!r} is missing or inactive")
         stations[station_id] = station
-        series = _station_series(db, station_id, start_at, now, gap_limit=0)
+        series = _station_series(db, station_id, start_at, now, gap_limit=0, observed_only=True)
         columns.append(series.reindex(grid).to_numpy(dtype=np.float32))
 
     matrix = np.column_stack(columns)
@@ -222,8 +201,8 @@ def _lstm_history(
             latest_end = index
     if latest_end is None:
         raise ValueError(
-            "No complete synchronized 72-hour window is available for all five "
-            f"stations (longest complete run: {best_consecutive} of {LSTM_INPUT_STEPS} steps)"
+            f"No complete synchronized 72-hour window for {', '.join(runtime.station_ids)} "
+            f"(longest complete run: {best_consecutive} of {LSTM_INPUT_STEPS} steps)"
         )
 
     first_index = latest_end - LSTM_INPUT_STEPS + 1
@@ -258,8 +237,10 @@ def _predict_lstm(
             f"LSTM supports 1-{LSTM_FORECAST_STEPS} forecast steps, received {steps}"
         )
 
-    runtime = load_lstm_model(resolve_model_artifact(model))
+    runtime = (load_hybrid_model if model.engine == HYBRID_ENGINE_NAME else load_lstm_model)(resolve_model_artifact(model))
     history, stations, cutoff = _lstm_history(db, runtime, now)
+    if model.engine == HYBRID_ENGINE_NAME and cutoff < datetime.fromisoformat(runtime.manifest["calibration_end_utc"]):
+        raise ValueError("Forecast origin precedes the model calibration period")
     first_target = cutoff + timedelta(minutes=LSTM_STEP_MINUTES)
     predicted_matrix = runtime.predict(history)[:steps]
     confidence_widths = runtime.confidence_widths(steps)
@@ -280,7 +261,7 @@ def _predict_lstm(
                     round(predicted + width, 4),
                 )
             )
-            spatial_input[target_at].append((station, predicted))
+            spatial_input[target_at].append((station, round(predicted, 4)))
     return spatial_input, int(history.size), cutoff, values
 
 
@@ -499,16 +480,37 @@ def _create_spatial_forecasts(
     return created
 
 
+def _create_hybrid_spatial_forecasts(db, run, field, predictions, method):
+    from .journey_context import simulation_route
+    nodes = simulation_route(db, "r1")["nodes"]
+    for target_at, values in predictions.items():
+        by_station = {station.id: level for station, level in values}
+        for node in nodes:
+            if node.get("stationId"):
+                continue
+            position = field.project(node["latitude"], node["longitude"])
+            if position is None:
+                continue
+            level = field.reading(position, target_at, (by_station["cd"], None, None),
+                                  (by_station["ct"], None, None))["predicted"]
+            db.add(SpatialForecast(forecast_run_id=run.id,
+                node_key=f"{node['latitude']:.6f}:{node['longitude']:.6f}", node_name=node["name"],
+                latitude=node["latitude"], longitude=node["longitude"], target_at=target_at,
+                # Legacy storage requires a score. Zero denotes uncalibrated,
+                # and the UI displays that status instead of a percentage.
+                estimated_level_m=round(level, 4), confidence_score=0., method=method))
+
+
 def create_forecast_run(
     db: Session, generated_at: datetime | None = None, horizon_hours: int | None = None,
-    *, historical: bool = False,
+    *, historical: bool = False, model: ModelVersion | None = None,
 ) -> ForecastRun:
     now = ensure_utc(generated_at or utc_now())
     settings = db.get(SystemSetting, 1)
     if not settings:
         raise RuntimeError("System settings are missing")
     horizon = horizon_hours or settings.forecast_horizon_hours
-    model = _active_forecasting_model(db)
+    model = model or _active_forecasting_model(db)
     stations = list(db.scalars(select(Station).where(Station.active.is_(True))))
     steps = int(horizon * 60 / STEP_MINUTES)
     run = ForecastRun(
@@ -526,6 +528,7 @@ def create_forecast_run(
     cutoffs: list[datetime] = []
     errors: list[str] = []
     diagnostics: dict[str, object] = {
+        "forecast_scope": "simulation" if model.engine == HYBRID_ENGINE_NAME else "monitoring",
         "engine": model.engine,
         "model_id": model.id,
         "data_policy": policy_summary(),
@@ -535,7 +538,24 @@ def create_forecast_run(
     }
 
     spatial_method = "idw_baseline"
-    if model.engine == GNN_ENGINE_NAME:
+    if model.engine == HYBRID_ENGINE_NAME:
+        spatial_method = "lstm2_tidal_amplitude_phase_residual_1d"
+        diagnostics["required_station_ids"] = ["cd", "ct"]
+        try:
+            runtime = load_hybrid_model(resolve_model_artifact(model))
+            station_predictions, total_input, cutoff, lstm_values = _predict_lstm(db, model, now, steps)
+            diagnostics["route_field"] = runtime.field.payload
+            diagnostics["uncertainty_method"] = "validation_endpoint_envelope_plus_interpolation_sensitivity"
+            diagnostics["interior_coverage_verified"] = False
+            diagnostics["datum_verification"] = runtime.manifest["vertical_datum_verification"]
+            cutoffs.append(cutoff)
+            for station, target_at, predicted, lower, upper in lstm_values:
+                db.add(ForecastValue(forecast_run_id=run.id, station_id=station.id, target_at=target_at,
+                                    predicted_level_m=predicted, lower_bound_m=lower, upper_bound_m=upper))
+                total_values += 1
+        except (OSError, ValueError) as exc:
+            errors.append(f"LSTM2–TidalRoute: {exc}")
+    elif model.engine == GNN_ENGINE_NAME:
         spatial_method = "gnn_lstm_station_graph_plus_idw"
         try:
             (
@@ -625,9 +645,10 @@ def create_forecast_run(
     diagnostics["errors"] = errors
     run.diagnostics_json = json.dumps(diagnostics, ensure_ascii=False)
     if total_values:
-        _create_spatial_forecasts(
-            db, run, station_predictions, method=spatial_method
-        )
+        if model.engine == HYBRID_ENGINE_NAME:
+            _create_hybrid_spatial_forecasts(db, run, runtime.field, station_predictions, spatial_method)
+        else:
+            _create_spatial_forecasts(db, run, station_predictions, method=spatial_method)
         run.status = "completed" if not errors else "partial"
         run.error_message = "; ".join(errors) or None
     else:

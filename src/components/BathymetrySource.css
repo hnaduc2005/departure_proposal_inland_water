@@ -1,0 +1,25 @@
+.bathymetry-source { display: grid; gap: 16px; }
+.bathymetry-source .card-title { display: flex; align-items: center; gap: 8px; margin: 0; }
+.bathymetry-source .section-heading { flex-wrap: wrap; gap: 12px; }
+.bathymetry-source p { margin: 0; }
+.bathymetry-description { color: var(--text-secondary); font-size: .85rem; overflow-wrap: anywhere; }
+.bathymetry-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; margin: 0; }
+.bathymetry-facts dt { color: var(--text-secondary); font-size: .8rem; }
+.bathymetry-facts dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.bathymetry-notice { border-left: 3px solid var(--accent-action); padding: 10px 14px; font-size: .85rem; line-height: 1.6; background: var(--bg-card-hover); }
+.bathymetry-table-scroll { overflow-x: auto; }
+.bathymetry-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.bathymetry-table caption { text-align: left; color: var(--text-secondary); padding-bottom: 10px; }
+.bathymetry-table th, .bathymetry-table td { padding: 9px 12px; border-bottom: 1px solid var(--border-color); text-align: right; white-space: nowrap; }
+.bathymetry-table th:first-child, .bathymetry-table td:first-child { text-align: left; }
+.bathymetry-query { display: grid; gap: 12px; }
+.bathymetry-query h4 { margin: 0; font-size: .95rem; }
+.bathymetry-query-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
+.bathymetry-query-fields .form-group { margin: 0; }
+.bathymetry-query-fields button { min-height: 40px; }
+@media (max-width: 900px) {
+  .bathymetry-facts, .bathymetry-query-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .bathymetry-facts, .bathymetry-query-fields { grid-template-columns: minmax(0, 1fr); }
+}

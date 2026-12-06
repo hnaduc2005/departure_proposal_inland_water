@@ -4,16 +4,17 @@ import { StatusBadge } from '../components/StatusBadge';
 import { ModelImportModal } from '../components/ModelImportModal';
 import { api, formatDateTime, type ModelImportKind, type ModelVersion } from '../services/api';
 
-const SUPPORTED_ENGINES = ['builtin_seasonal_trend', 'builtin_idw', 'keras_lstm_numpy', 'torch_gnn_lstm_v1'];
+const SUPPORTED_ENGINES = ['builtin_seasonal_trend', 'builtin_idw', 'keras_lstm_numpy', 'torch_gnn_lstm_v1', 'route_gnn_v2', 'lstm2_tidal_route_v1'];
 
 function modelKindLabel(model: ModelVersion): string {
+  if (model.engine === 'lstm2_tidal_route_v1') return 'LSTM 2 trạm + nội suy triều · Châu Đốc → Cần Thơ';
   if (model.kind === 'SPATIOTEMPORAL') return 'GNN–LSTM · SPATIOTEMPORAL';
   if (model.kind === 'SPATIAL') return 'GNN · SPATIAL';
   return 'LSTM · TEMPORAL';
 }
 
 function isJointGnnLstm(model: ModelVersion): boolean {
-  return model.kind === 'SPATIOTEMPORAL' || model.engine === 'torch_gnn_lstm_v1';
+  return model.engine === 'torch_gnn_lstm_v1';
 }
 
 export const AIModelView: React.FC = () => {
@@ -21,6 +22,7 @@ export const AIModelView: React.FC = () => {
   const [modal, setModal] = useState<ModelImportKind | null>(null);
   const [activatingId, setActivatingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -38,7 +40,9 @@ export const AIModelView: React.FC = () => {
     setError('');
     try {
       await api.activateModel(model.id);
+      window.dispatchEvent(new CustomEvent('forecast-model-changed', { detail: { scope: model.engine === 'lstm2_tidal_route_v1' ? 'simulation' : 'monitoring' } }));
       await load();
+      setNotice(`Đã chọn ${model.name} cho ${model.engine === 'lstm2_tidal_route_v1' ? 'mô phỏng 2 trạm' : 'dự báo chung 5 trạm'}. Hãy chạy pipeline để cập nhật cả hai lượt dự báo.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Không kích hoạt được mô hình');
     } finally {
@@ -57,9 +61,22 @@ export const AIModelView: React.FC = () => {
       </div>
 
       {error && <div className="card" style={{ color: '#B91C1C' }}>{error}</div>}
+      <div className="card" style={{ fontSize: '.9rem' }}>
+        <strong>Dự báo chung 5 trạm: {models.find(m => m.active && ['TEMPORAL', 'SPATIOTEMPORAL'].includes(m.kind) && m.engine !== 'lstm2_tidal_route_v1')?.name ?? 'Chưa chọn'}</strong>
+        <p>Mô phỏng và đề xuất 2 trạm: <strong>{models.find(m => m.active && m.engine === 'lstm2_tidal_route_v1')?.name ?? 'Chưa chọn'}</strong></p>
+        <p>Hai bộ chạy được chọn độc lập. Pipeline lấy quan trắc cả 5 trạm và tạo riêng dự báo chung, dự báo cho mô phỏng.</p>
+        {notice && <p role="status">{notice}</p>}
+        <button className="btn-secondary" disabled={activatingId !== null} onClick={async () => {
+          setActivatingId('pipeline'); setError('');
+          try { const result = await api.runPipeline(); setNotice(`Pipeline: ${result.status}${result.error_message ? ` — ${result.error_message}` : ''}`); }
+          catch (reason) { setError(reason instanceof Error ? reason.message : 'Không chạy được pipeline'); }
+          finally { setActivatingId(null); }
+        }}>{activatingId === 'pipeline' ? 'Đang cập nhật dự báo…' : 'Cập nhật quan trắc 5 trạm và cả hai dự báo'}</button>
+      </div>
       <div className="button-row">
         <button className="btn-secondary" onClick={() => setModal('LSTM')}><Upload size={16} /> Import LSTM</button>
         <button className="btn-secondary" onClick={() => setModal('GNN_LSTM')}><Upload size={16} /> Import GNN–LSTM</button>
+        <button className="btn-secondary" onClick={() => setModal('HYBRID')}><Upload size={16} /> Import LSTM + nội suy</button>
       </div>
 
       <div className="grid-2">
@@ -81,7 +98,7 @@ export const AIModelView: React.FC = () => {
                     <small>{modelKindLabel(model)} · {model.engine}</small>
                   </div>
                 </div>
-                <StatusBadge type={model.active && model.status === 'operational' ? 'Normal' : 'Warning'} label={model.active ? `${model.status} · active` : model.status} />
+                <StatusBadge type={model.active && model.status === 'operational' ? 'Normal' : 'Warning'} label={model.active ? 'Đang kích hoạt' : 'Không kích hoạt · đã lưu'} />
               </div>
 
               <div className="grid-2" style={{ fontSize: '.85rem' }}>
@@ -95,9 +112,13 @@ export const AIModelView: React.FC = () => {
 
               {model.artifact_validated && (
                 <div className="inline-notice" style={{ color: '#15803D', fontSize: '.82rem' }}>
-                  <CheckCircle2 size={16} /> Artifact, graph và trọng số đã được backend kiểm định{jointModel && !model.simulation_compatible ? ' · Bản đối chiếu' : ''}
+                  <CheckCircle2 size={16} /> Gói mô hình và trọng số đã được backend kiểm định{jointModel && !model.simulation_compatible ? ' · Bản đối chiếu' : ''}
                 </div>
               )}
+              {model.engine === 'lstm2_tidal_route_v1' && <div style={{ fontSize: '.82rem', color: 'var(--text-secondary)' }}>
+                Dùng 72 giờ tại Châu Đốc, Cần Thơ để dự báo 24 giờ. Nội suy biên độ/pha triều và phần dư theo lý trình.
+                Chỉ số test bên dưới đo tại hai trạm; sai số giữa tuyến chưa được kiểm chứng.
+              </div>}
 
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: 14 }}>
                 <div style={{ fontSize: '.75rem', fontWeight: 700, marginBottom: 8 }}>{metricLabel.toUpperCase()}</div>
@@ -122,7 +143,7 @@ export const AIModelView: React.FC = () => {
               {model.activation_blocked_reason && <div style={{ fontSize: '.85rem', color: '#92400E' }}>{model.activation_blocked_reason}</div>}
               {!model.active && supported && model.activation_allowed && (
                 <button className="btn-primary" disabled={activatingId !== null} onClick={() => void activate(model)}>
-                  <Play size={16} /> {activatingId === model.id ? 'Đang kiểm định…' : 'Kích hoạt mô hình'}
+                  <Play size={16} /> {activatingId === model.id ? 'Đang kiểm định…' : model.engine === 'lstm2_tidal_route_v1' ? 'Dùng cho mô phỏng 2 trạm' : model.kind === 'SPATIAL' ? 'Dùng mô hình này' : 'Dùng cho dự báo chung 5 trạm'}
                 </button>
               )}
             </div>

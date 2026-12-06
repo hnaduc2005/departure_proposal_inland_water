@@ -1,6 +1,9 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { Sidebar, type PageViewId } from './components/Sidebar';
+import { ViewBoundary } from './components/ViewBoundary';
+import type { DepartureScenario } from './hooks/useSimulatedDepartures';
+import type { DecisionRun } from './services/api';
 
 const DashboardView = lazy(async () => ({ default: (await import('./views/DashboardView')).DashboardView }));
 const WaterLevelView = lazy(async () => ({ default: (await import('./views/WaterLevelView')).WaterLevelView }));
@@ -15,7 +18,13 @@ const JourneySimulationView = lazy(async () => ({ default: (await import('./view
 export const App: React.FC = () => {
   const [activePage, setActivePage] = useState<PageViewId>('dashboard');
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [departureScenario, setDepartureScenario] = useState<DepartureScenario | null>(null);
+  const [simulationScenario, setSimulationScenario] = useState<DepartureScenario | null>(null);
+  const [recommendationVisited, setRecommendationVisited] = useState(false);
+  const [modelRevision, setModelRevision] = useState(0);
+  const [lastComparison, setLastComparison] = useState<DecisionRun | null>(null);
   const selectPage = (pageId: PageViewId) => {
+    if (pageId === 'recommendation') setRecommendationVisited(true);
     setActivePage(pageId);
     setNavigationOpen(false);
   };
@@ -48,11 +57,22 @@ export const App: React.FC = () => {
     window.addEventListener('open-journey-simulation', showSimulation);
     return () => window.removeEventListener('open-journey-simulation', showSimulation);
   }, []);
+  useEffect(() => {
+    const modelChanged = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail?.scope === 'monitoring') return;
+      setDepartureScenario(null);
+      setSimulationScenario(null);
+      setLastComparison(null);
+      setModelRevision(n => n + 1);
+    };
+    window.addEventListener('forecast-model-changed', modelChanged);
+    return () => window.removeEventListener('forecast-model-changed', modelChanged);
+  }, []);
 
   const renderActiveView = () => {
     switch (activePage) {
       case 'dashboard':
-        return <DashboardView />;
+        return <DashboardView lastComparison={lastComparison} onCompare={() => selectPage('recommendation')} />;
       case 'waterlevel':
         return <WaterLevelView />;
       case 'rivernetwork':
@@ -62,15 +82,19 @@ export const App: React.FC = () => {
       case 'journey':
         return <JourneyAnalysisView />;
       case 'recommendation':
-        return <DepartureRecommendView />;
+        return null;
       case 'aimodel':
         return <AIModelView />;
       case 'settings':
         return <SettingsView />;
       case 'simulation':
-        return <JourneySimulationView />;
+        return <JourneySimulationView initialScenario={simulationScenario} onScenario={setSimulationScenario} onCompared={setLastComparison}
+          onBack={() => selectPage('recommendation')} onCompare={(scenario) => {
+            setDepartureScenario({ ...scenario });
+            selectPage('recommendation');
+          }} />;
       default:
-        return <DashboardView />;
+        return <DashboardView lastComparison={lastComparison} onCompare={() => selectPage('recommendation')} />;
     }
   };
 
@@ -79,9 +103,16 @@ export const App: React.FC = () => {
       <Sidebar activePage={activePage} onSelectPage={selectPage} open={navigationOpen} onClose={() => setNavigationOpen(false)} />
       <div className="main-content" inert={navigationOpen}>
         <Header navigationOpen={navigationOpen} onToggleNavigation={() => setNavigationOpen((open) => !open)} />
-        <Suspense fallback={<div className="page-container"><div className="card">Đang tải màn hình…</div></div>}>
+        {/* Keep the lightweight recommendation form and its in-flight comparison
+            alive while the simulator is open, including navigation via Sidebar. */}
+        {recommendationVisited && <div hidden={activePage !== 'recommendation'}>
+          <ViewBoundary key={modelRevision}><Suspense fallback={<div className="page-container"><div className="card">Đang tải đề xuất…</div></div>}>
+            <DepartureRecommendView scenario={departureScenario} onCompared={setLastComparison} />
+          </Suspense></ViewBoundary>
+        </div>}
+        <ViewBoundary key={activePage}><Suspense fallback={<div className="page-container"><div className="card">Đang tải màn hình…</div></div>}>
           {renderActiveView()}
-        </Suspense>
+        </Suspense></ViewBoundary>
       </div>
     </div>
   );

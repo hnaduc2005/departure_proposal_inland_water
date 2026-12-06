@@ -1,81 +1,202 @@
-import React, { useEffect, useState } from 'react';
-import { Compass, CheckCircle2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronDown, Compass, Play } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { VesselSource } from '../components/VesselSource';
+import { VesselParametersForm } from '../components/VesselParametersForm';
+import { DepartureOptionsTable } from '../components/DepartureOptionsTable';
+import { parseVesselParameters, sameVesselParameters, vesselParametersDraft, type VesselParametersDraft } from '../services/vesselParameters';
+import { departureWindow, displayedOption, useSimulatedDepartures, type DepartureScenario } from '../hooks/useSimulatedDepartures';
+import { decisionStatusLabel, formatDateTime, type DecisionOption, type DecisionRun, type SimulationDecisionRequest } from '../services/api';
 import { openJourneySimulation } from '../services/journeyNavigation';
-import { api, decisionStatusLabel, formatDateTime, formatTime, localInputValue, type DecisionOption, type DecisionRun, type ForecastRun, type Route, type Vessel } from '../services/api';
+import { formatDuration, formatMetric, parseSimulationDateTime, simulationApi, toSimulationDateTimeInput } from '../services/simulationApi';
+import type { SimulationConfig } from '../types/simulation';
+import './DepartureRecommendView.css';
 
-export const DepartureRecommendView: React.FC = () => {
-  const [forecast, setForecast] = useState<ForecastRun | null>(null);
-  const [corridor, setCorridor] = useState<Route | null>(null);
-  const [vessels, setVessels] = useState<Vessel[]>([]);
+export function DepartureRecommendView({ scenario, onCompared }: { scenario: DepartureScenario | null; onCompared: (run: DecisionRun) => void }) {
+  const [config, setConfig] = useState<SimulationConfig | null>(null);
   const [vesselId, setVesselId] = useState('');
-  const [startAt, setStartAt] = useState(() => localInputValue(new Date(Date.now() + 30 * 60_000)));
-  const [endAt, setEndAt] = useState(() => localInputValue(new Date(Date.now() + 12 * 3_600_000)));
-  const [stepMinutes, setStepMinutes] = useState(30);
-  const [result, setResult] = useState<DecisionRun | null>(null);
-  const [running, setRunning] = useState(false);
+  const [vesselDraft, setVesselDraft] = useState<VesselParametersDraft | null>(null);
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [step, setStep] = useState(30);
+  const [ukc, setUkc] = useState('0.3');
+  const [fill, setFill] = useState(true);
+  const [checkBridges, setCheckBridges] = useState(false);
+  const [deadline, setDeadline] = useState('');
+  const [request, setRequest] = useState<SimulationDecisionRequest | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [configAttempt, setConfigAttempt] = useState(0);
   const [error, setError] = useState('');
+  const { result, running, error: comparisonError } = useSimulatedDepartures(request, revision);
+  useEffect(() => { if (result) onCompared(result); }, [result, onCompared]);
 
   useEffect(() => {
-    Promise.all([api.routes(), api.vessels(), api.latestForecast()]).then(([routeRows, vesselRows, latest]) => {
-      const operationalCorridor = routeRows.find((item) => item.id === 'r1' && item.active) ?? null;
-      setCorridor(operationalCorridor); setVessels(vesselRows.filter((item) => item.active));
-      setVesselId((current) => current || vesselRows.find((item) => item.active)?.id || '');
-      setForecast(latest);
-      if (!operationalCorridor) setError('Chưa có cấu hình hành lang Châu Đốc – Cần Thơ');
-    }).catch((reason) => setError(reason instanceof Error ? reason.message : 'Không tải được cấu hình hành trình'));
-  }, []);
+    let active = true;
+    simulationApi.getConfig().then(next => {
+      if (!active) return;
+      setError('');
+      setConfig(next);
+      const initial = scenario ?? next.defaults;
+      if (!next.routes.some(row => row.id === initial.routeId) || !next.vessels.some(row => row.id === initial.vesselId)) {
+        setError('Chưa có tuyến hoặc phương tiện phù hợp để mô phỏng.');
+        return;
+      }
+      const query = departureWindow(initial);
+      setVesselId(initial.vesselId);
+      setVesselDraft(initial.vesselParameters ? vesselParametersDraft(initial.vesselParameters) : null);
+      setStart(toSimulationDateTimeInput(query.search_start_at));
+      setEnd(toSimulationDateTimeInput(query.search_end_at));
+      setUkc(String(query.required_ukc_m));
+      setFill(query.fill_bed_gaps);
+      setCheckBridges(query.check_bridges === true);
+      setStep(query.step_minutes);
+      setRequest(query);
+    }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'Không tải được cấu hình mô phỏng.'); });
+    return () => { active = false; };
+  }, [scenario, configAttempt]);
 
+  const initial = scenario ?? config?.defaults;
+  const vessel = config?.vessels.find(item => item.id === vesselId);
+  const best = displayedOption(result);
+  const assumedHeight = result?.options[0]?.checks.find(check => check.bridge_check?.airDraftAssumed)?.bridge_check?.airDraftM;
+  const eligible = result?.options.filter(option => option.feasible).length ?? 0;
+  const incomplete = result?.options.filter(option => option.status === 'insufficient_data').length ?? 0;
+  const interpolated = result?.options.some(option => option.checks.some(check => check.constraint_basis === 'simulation_interpolated_bed'));
+  const reason = result?.forecast?.unavailable_reason
+    || result?.options.find(option => option.status === 'insufficient_data')?.rejection_reason
+    || result?.options.find(option => option.status === 'rejected')?.rejection_reason;
+  const verdict = running ? 'Đang so sánh…' : eligible ? `${eligible} phương án được đề xuất`
+    : best || result?.status === 'no_feasible_option' ? 'Đề xuất hoãn khởi hành' : result ? 'Chưa đủ dữ liệu để chọn giờ' : 'Chưa đánh giá';
+  const clear = () => { setRequest(null); setError(''); };
 
-  const selectedVessel = vessels.find((item) => item.id === vesselId);
-  const best = result?.options.find((option) => option.rank === 1);
-  const resultColor = best && best.status !== 'caution' ? '#16A34A' : '#D97706';
+  function search() {
+    if (!initial || !vessel || running) return;
+    const from = parseSimulationDateTime(start), to = parseSimulationDateTime(end);
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 48 * 3_600_000) {
+      setError('Chọn khoảng thời gian lớn hơn 0 và tối đa 48 giờ.'); return;
+    }
+    if (Number(ukc) < 0.05 || Number(ukc) > 2 || !Number.isFinite(Number(ukc))) {
+      setError('UKC yêu cầu phải từ 0,05 đến 2 m.'); return;
+    }
+    let vesselParameters;
+    try { vesselParameters = parseVesselParameters(vesselDraft); }
+    catch (reason) { setError((reason as Error).message); return; }
+    const base = departureWindow(initial);
+    const deadlineTime = deadline ? parseSimulationDateTime(deadline) : null;
+    if (deadlineTime !== null && (!Number.isFinite(deadlineTime) || deadlineTime <= from)) {
+      setError('Hạn cập bến phải sau giờ bắt đầu tìm kiếm.'); return;
+    }
+    const sameStart = start === toSimulationDateTimeInput(initial.departureTime);
+    const forecast = config?.forecastRuns.find(item => item.id === initial.forecastRunId);
+    const forecastStart = scenario?.forecastStart ?? forecast?.forecastStartTime;
+    const forecastEnd = scenario?.forecastEnd ?? forecast?.forecastEndTime;
+    const withinForecast = forecastStart && forecastEnd && from >= Date.parse(forecastStart) && from <= Date.parse(forecastEnd);
+    setError('');
+    setRequest({ ...base, vessel_id: vessel.id, vessel_parameters: vesselParameters, required_ukc_m: Number(ukc), fill_bed_gaps: fill,
+      check_bridges: checkBridges, deadline_at: deadlineTime === null ? undefined : new Date(deadlineTime).toISOString(),
+      forecast_run_id: sameStart || withinForecast ? base.forecast_run_id : undefined,
+      context_version: vessel.id === initial.vesselId && fill === base.fill_bed_gaps && checkBridges === base.check_bridges
+        && sameVesselParameters(vesselDraft, initial.vesselParameters) ? base.context_version : undefined,
+      search_start_at: sameStart ? base.search_start_at : new Date(from).toISOString(),
+      search_end_at: new Date(to).toISOString(), step_minutes: step });
+    setRevision(n => n + 1);
+  }
 
-  const simulateOption = (option: DecisionOption) => {
-    if (!result?.forecast_run_id) return;
-    openJourneySimulation({ routeId: result.route_id, vesselId: result.vessel_id,
-      departureTime: option.departure_at, forecastRunId: result.forecast_run_id,
-      contextVersion: option.checks[0]?.context_version ?? undefined,
-      requiredUKC: option.checks[0]?.required_ukc_m ?? selectedVessel?.minimum_under_keel_clearance_m ?? 0.3 });
-  };
+  function replay(option: DecisionOption) {
+    if (!result?.forecast_run_id || !request) return;
+    openJourneySimulation({ routeId: result.route_id, vesselId: result.vessel_id, forecastRunId: result.forecast_run_id,
+      source: 'recommendation', vesselParameters: request.vessel_parameters,
+      departureTime: option.departure_at, requiredUKC: request.required_ukc_m, fillBedGaps: request.fill_bed_gaps,
+      checkBridges: request.check_bridges,
+      speedStep: request.speed_step_kmh, contextVersion: option.checks[0]?.context_version ?? undefined });
+  }
 
-  const run = async () => {
-    if (!corridor || !vesselId) return;
-    setRunning(true); setError('');
-    try {
-      const next = await api.recommend({ route_id: corridor.id, vessel_id: vesselId, search_start_at: new Date(startAt).toISOString(), search_end_at: new Date(endAt).toISOString(), step_minutes: stepMinutes });
-      setResult(next); setForecast(next.forecast);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không chạy được đánh giá'); }
-    finally { setRunning(false); }
-  };
+  return <div className="page-container departure-page">
+    <header className="page-header"><div><h2 className="page-title">Đề xuất khởi hành</h2>
+      <p className="page-subtitle">Châu Đốc → Cần Thơ</p></div></header>
 
-  return (
-    <div className="page-container">
-      <div className="page-header"><div><h2 className="page-title">Khuyến nghị khởi hành Châu Đốc – Cần Thơ</h2><p className="page-subtitle">Đánh giá toàn tuyến bằng cùng dự báo, tốc độ, squat và UKC với mô phỏng</p></div><StatusBadge type={best?.status === 'caution' ? 'Warning' : result?.status === 'completed' ? 'Normal' : 'Warning'} label={decisionStatusLabel(result?.status ?? 'Chưa chạy')} /></div>
-      <div className="card">{forecast?.mode === 'HISTORICAL' ? 'Tái dựng lịch sử bằng model hiện tại' : 'Nguồn dự báo'}: {forecast?.model_name ?? 'Chưa có dự báo của model đang kích hoạt'} {forecast?.model_version} · Lượt: {result?.forecast_run_id ?? forecast?.id ?? '—'}<p>Thông số luồng tuyến giả định; không xếp hạng khi thiếu dữ liệu hoặc vượt thời hạn dự báo.</p>{forecast?.unavailable_reason && <p>{forecast.unavailable_reason}</p>}</div>
-      <VesselSource url={selectedVessel?.source_url} note={selectedVessel?.source_note} />
-      {error && <div className="card" style={{ color: '#B91C1C', borderColor: '#FCA5A5' }}>{error}</div>}
-      {best && result?.forecast_run_id && <button className="btn-secondary" onClick={() => openJourneySimulation({ routeId: result.route_id, vesselId: result.vessel_id, departureTime: best.departure_at, forecastRunId: result.forecast_run_id!, contextVersion: best.checks[0]?.context_version ?? undefined, requiredUKC: best.checks[0]?.required_ukc_m ?? selectedVessel?.minimum_under_keel_clearance_m ?? 0.3 })}>Mô phỏng phương án được đề xuất</button>}
+    {(error || comparisonError) && <div className="card departure-error" role="alert">{error || comparisonError}
+      {!config && <button className="btn-secondary" onClick={() => { setError(''); setConfigAttempt(n => n + 1); }}>Tải lại</button>}</div>}
 
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}><h3 className="card-title">Tham số tìm kiếm</h3><div className="grid-5">
-        <div className="form-group span-2"><label className="form-label">Hành lang cố định</label><div className="form-input" style={{ display: 'flex', alignItems: 'center', fontWeight: 700 }}>Châu Đốc&nbsp; → &nbsp;Cần Thơ{corridor ? ` · ${corridor.distance_km} km` : ''}</div></div>
-        <div className="form-group span-2"><label className="form-label">Phương tiện</label><select className="form-select" disabled={running} value={vesselId} onChange={(event) => { setVesselId(event.target.value); setResult(null); }}>{vessels.map((vessel) => <option key={vessel.id} value={vessel.id}>{vessel.name} · tải {vessel.capacity_ton.toLocaleString('vi-VN')} t · mớn {vessel.draft_m} m</option>)}</select></div>
-        <div className="form-group"><label className="form-label">Bước tìm</label><select className="form-select" disabled={running} value={stepMinutes} onChange={(event) => { setStepMinutes(Number(event.target.value)); setResult(null); }}><option value={15}>15 phút</option><option value={30}>30 phút</option><option value={60}>60 phút</option></select></div>
-      </div><div className="grid-3"><div className="form-group"><label className="form-label">Bắt đầu</label><input type="datetime-local" className="form-input" disabled={running} value={startAt} onChange={(event) => {
-          const value = event.target.value;
-          const duration = Math.min(24 * 3_600_000, Math.max(60_000, Date.parse(endAt) - Date.parse(startAt)));
-          setStartAt(value); setResult(null);
-          if (Number.isFinite(Date.parse(value))) setEndAt(localInputValue(new Date(Date.parse(value) + (Number.isFinite(duration) ? duration : 12 * 3_600_000))));
-        }} /></div><div className="form-group"><label className="form-label">Kết thúc</label><input type="datetime-local" className="form-input" disabled={running} value={endAt} onChange={(event) => { setEndAt(event.target.value); setResult(null); }} /></div><button className="btn-primary" style={{ alignSelf: 'end' }} onClick={() => void run()} disabled={running || !corridor || !vesselId}><Compass size={18} /> {running ? 'Đang đánh giá…' : 'Phân tích thời điểm'}</button></div></div>
-
-      <div className="recommend-banner"><div><div className="section-heading"><span className="kpi-label" style={{ color: '#0284C7' }}>KẾT QUẢ ĐÁNH GIÁ</span><StatusBadge type={best?.status ?? 'Warning'} label={best ? decisionStatusLabel(best.status) : result?.status === 'insufficient_data' ? 'Chưa đủ cơ sở đánh giá' : decisionStatusLabel(result?.status ?? 'Chưa chạy')} /></div><div className="recommend-time">{formatTime(best?.departure_at)}</div><p style={{ fontSize: '.9rem' }}>Hành lang: <strong>{corridor?.name ?? 'Châu Đốc → Cần Thơ'}</strong> · Phương tiện: <strong>{selectedVessel?.name ?? '—'}</strong></p></div><div className="recommend-metric" style={{ background: '#fff', border: '1px solid #BAE6FD', borderRadius: 8, padding: '16px 24px', textAlign: 'right' }}><small>DỰ TRỮ NHỎ NHẤT</small><div style={{ fontSize: '2rem', fontWeight: 800, color: resultColor }}>{best?.minimum_safety_margin_m == null ? '—' : `${best.minimum_safety_margin_m.toFixed(2)} m`}</div><div style={{ fontSize: '.75rem' }}>{best ? 'Theo ngưỡng đã cấu hình' : 'Không khẳng định an toàn khi thiếu dữ liệu'}</div></div></div>
-
-      <div className="grid-5"><div className="kpi-card"><span className="kpi-label">Thời gian hành trình</span><span className="kpi-value">{best ? `${Math.floor(best.duration_minutes / 60)}h ${best.duration_minutes % 60}p` : '—'}</span></div><div className="kpi-card"><span className="kpi-label">ETA</span><span className="kpi-value">{formatTime(best?.eta_at)}</span></div><div className="kpi-card"><span className="kpi-label">Phương án đạt ngưỡng</span><span className="kpi-value">{result?.options.filter((item) => item.feasible).length ?? 0} / {result?.options.length ?? 0}</span><span className="kpi-subtext">{result?.options.filter((item) => item.status === 'caution').length ?? 0} đạt có cảnh báo</span></div><div className="kpi-card span-2"><span className="kpi-label">Vị trí giới hạn</span><span className="kpi-value" style={{ fontSize: '1rem' }}>{best?.bottleneck_name ?? 'Chưa xác định'}</span></div></div>
-
-      <div className="grid-3 grid-sidebar"><div className="card"><h3 className="card-title">Giải thích kết quả</h3>{(result?.explanations.length ? result.explanations : ['Chưa có lần đánh giá nào.']).map((text, index) => <div key={index} style={{ display: 'flex', gap: 10, marginBottom: 12, fontSize: '.85rem' }}><CheckCircle2 size={18} color={resultColor} /><span>{text}</span></div>)}</div>
-        <div className="card"><h3 className="card-title">Các phương án trong cửa sổ tìm kiếm</h3><div className="table-container"><table className="tech-table"><thead><tr><th>Hạng</th><th>Khởi hành</th><th>ETA</th><th>Thời lượng</th><th>Dự trữ</th><th>Điểm giới hạn</th><th>Trạng thái</th><th>Kiểm tra chi tiết</th></tr></thead><tbody>{(result?.options ?? []).map((option, index) => <tr key={`${option.departure_at}-${index}`}><td>{option.rank ? `#${option.rank}` : '—'}</td><td>{formatDateTime(option.departure_at)}</td><td>{formatDateTime(option.eta_at)}</td><td>{option.duration_minutes} phút</td><td>{option.minimum_safety_margin_m?.toFixed(2) ?? '—'}</td><td>{option.bottleneck_name ?? option.rejection_reason ?? '—'}</td><td><StatusBadge type={option.status} label={decisionStatusLabel(option.status)} /></td><td><button className="btn-secondary" disabled={!result?.forecast_run_id} onClick={() => simulateOption(option)}>Mô phỏng</button></td></tr>)}</tbody></table></div></div>
+    <section className={`card departure-result${best && !best.feasible ? ' departure-result-hold' : ''}`} aria-labelledby="departure-verdict">
+      <div aria-live="polite" aria-busy={running}>
+        <div className="departure-result-header">
+          <div className="departure-verdict">
+            <h3 id="departure-verdict">{verdict}</h3>
+            {best?.status === 'caution' && <StatusBadge type="caution" label={decisionStatusLabel('caution')} />}
+          </div>
+          <div className="departure-actions">
+            <a className="btn-secondary" href="#departure-scenario">Đổi thông số</a>
+            {best && <button type="button" className="btn-primary" onClick={() => replay(best)}>
+              <Play size={16} aria-hidden="true" /> {best.feasible ? 'Mô phỏng ưu tiên #1' : 'Mô phỏng giờ tham khảo'}
+            </button>}
+          </div>
+        </div>
+        {result?.forecast?.mode === 'HISTORICAL' && <p className="departure-muted">Kịch bản tái dựng từ dữ liệu lịch sử.</p>}
+        {result?.forecast && <p className="departure-muted">Mô hình: {result.forecast.model_name} · Dự báo từ {formatDateTime(result.forecast.forecast_start_at)} đến {formatDateTime(result.forecast.forecast_end_at)}.</p>}
+        {!request && config && !error && <p className="departure-muted">Bấm Tính đề xuất để đánh giá kịch bản đã chọn.</p>}
+        {assumedHeight != null && <p className="departure-muted">Chiều cao tàu và hàng trên mặt nước dùng để kiểm tra cầu: {assumedHeight} m (giả lập).</p>}
+        {!best && result && <p className="departure-muted">{reason ?? 'Chưa tính đủ mực nước và độ sâu trên toàn tuyến.'}</p>}
+        {result && <dl className="departure-metrics">
+          {best && <>
+            <div><dt>{best.feasible ? 'Ưu tiên #1' : 'Giờ gần đạt ngưỡng nhất'}</dt><dd>{formatDateTime(best.departure_at)}</dd></div>
+            <div><dt>Đến dự kiến</dt><dd>{formatDateTime(best.eta_at)}<small>{formatDuration(best.duration_minutes)}</small></dd></div>
+            <div><dt>Dự trữ nhỏ nhất</dt><dd>{formatMetric(best.minimum_safety_margin_m, 'm')}
+              {best.bottleneck_name && <small>{best.bottleneck_name}</small>}</dd></div>
+          </>}
+          <div><dt>Giờ đạt ngưỡng</dt><dd>{eligible}/{result.options.length}{incomplete > 0 && <small>{incomplete} giờ thiếu dữ liệu</small>}</dd></div>
+        </dl>}
       </div>
-    </div>
-  );
-};
+
+      {result && <details className="departure-basis">
+        <summary>
+          <span>Cơ sở đề xuất</span>
+          <ChevronDown size={18} aria-hidden="true" />
+        </summary>
+        <div className="departure-basis-content">
+          <p>Kiểm tra khoảng hở dưới đáy tàu (UKC) theo cận dưới mực nước dự báo dọc tuyến.</p>
+          {best && <p>{best.feasible
+            ? 'Xếp hạng các giờ đạt ngưỡng theo thời gian chờ, thời gian đi và dự trữ UKC.'
+            : 'Chọn giờ tham khảo có mức thiếu hụt nhỏ nhất tại đoạn bất lợi nhất.'}</p>}
+          {interpolated && <p>Mô phỏng dùng đáy nội suy ở đoạn thiếu điểm đo.</p>}
+          {config?.routes[0]?.surveyIntegration && <p>Độ phủ đáy có điểm đo gần tuyến: {config.routes[0].surveyIntegration.coveragePercent.toFixed(1)}% lý trình.
+            {config.routes[0].surveyIntegration.bedMatchingMethod === 'VESSEL_CORRIDOR_TIN'
+              ? 'Đáy đánh giá được ghép TIN theo bề ngang và chiều dài của tàu đang xét.'
+              : 'Đáy đánh giá lấy điểm nông nhất trong vùng tra cứu quanh tuyến.'}</p>}
+        </div>
+      </details>}
+    </section>
+
+    {result && <DepartureOptionsTable result={result} onReplay={replay} />}
+
+    <form id="departure-scenario" className="card" onSubmit={event => { event.preventDefault(); search(); }} noValidate>
+      <h3 className="card-title">Kịch bản mô phỏng</h3>
+      <div className="departure-fields">
+        <label className="form-group departure-vessel"><span className="form-label">Phương tiện</span><select className="form-select" value={vesselId} onChange={e => {
+          clear(); setVesselId(e.target.value); setVesselDraft(null); setUkc(String(config?.vessels.find(v => v.id === e.target.value)?.requiredUKCM ?? 0.3));
+        }}>{config?.vessels.map(v => <option key={v.id} value={v.id}>{v.name} · mớn {v.draftM} m</option>)}</select></label>
+        <label className="form-group departure-date"><span className="form-label">Bắt đầu (UTC+7)</span><input className="form-input" type="datetime-local" value={start} onChange={e => {
+          clear(); const span = parseSimulationDateTime(end) - parseSimulationDateTime(start);
+          const from = parseSimulationDateTime(e.target.value);
+          if (Number.isFinite(from)) setEnd(toSimulationDateTimeInput(new Date(from + (span > 0 && span <= 48 * 3_600_000 ? span : 12 * 3_600_000)).toISOString()));
+          setStart(e.target.value);
+        }} /></label>
+        <label className="form-group departure-date"><span className="form-label">Kết thúc (UTC+7)</span><input className="form-input" type="datetime-local" value={end} onChange={e => { clear(); setEnd(e.target.value); }} /></label>
+        <label className="form-group departure-date"><span className="form-label">Hạn cập bến (UTC+7, tùy chọn)</span><input className="form-input" type="datetime-local" value={deadline} onChange={e => { clear(); setDeadline(e.target.value); }} /></label>
+        <label className="form-group"><span className="form-label">UKC yêu cầu (m)</span><input className="form-input" type="number" min=".05" max="2" step=".05" value={ukc} onChange={e => { clear(); setUkc(e.target.value); }} /></label>
+        <label className="form-group"><span className="form-label">Bước so sánh</span><select className="form-select" value={step} onChange={e => { clear(); setStep(Number(e.target.value)); }}>
+          {[15, 30, 60].map(n => <option key={n} value={n}>{n} phút</option>)}</select></label>
+        <div className="departure-actions">
+          <label className="departure-check"><input type="checkbox" checked={fill} onChange={e => { clear(); setFill(e.target.checked); }} /> Nội suy đáy ở đoạn thiếu</label>
+          <label className="departure-check"><input type="checkbox" checked={checkBridges} onChange={e => { clear(); setCheckBridges(e.target.checked); }} /> Tính tĩnh không cầu giả lập</label>
+          <button type="submit" className="btn-primary" disabled={!vessel || running}>
+            <Compass size={17} aria-hidden="true" />{running ? 'Đang tính…' : 'Tính đề xuất'}
+          </button>
+        </div>
+      </div>
+      <VesselParametersForm vessel={vessel} value={vesselDraft} onChange={value => { clear(); setVesselDraft(value); }} disabled={running} />
+      {!vesselDraft && <VesselSource url={vessel?.sourceUrl} note={vessel?.sourceNote} />}
+    </form>
+
+  </div>;
+}

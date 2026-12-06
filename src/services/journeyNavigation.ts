@@ -1,9 +1,16 @@
+import type { JourneyVesselParameters } from '../types/simulation';
+
 export interface JourneySelection {
+  source?: 'recommendation';
+  vesselParameters?: JourneyVesselParameters;
   routeId: string;
   vesselId: string;
   departureTime: string;
   forecastRunId: string;
   requiredUKC: number;
+  fillBedGaps?: boolean;
+  checkBridges?: boolean;
+  speedStep?: number;
   contextVersion?: string;
 }
 

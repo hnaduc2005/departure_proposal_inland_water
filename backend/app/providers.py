@@ -356,13 +356,16 @@ def _insert_observation_if_new(db: Session, values: dict[str, Any]) -> bool:
 
 
 def ingest_enabled_providers(
-    db: Session, pipeline_run: PipelineRun
+    db: Session, pipeline_run: PipelineRun, *, station_ids: set[str] | None = None
 ) -> tuple[int, int, int, list[str]]:
     settings = db.get(SystemSetting, 1)
     stations = list(db.scalars(select(Station).where(Station.active.is_(True))))
-    providers = list(
-        db.scalars(select(ProviderConfig).where(ProviderConfig.enabled.is_(True)))
-    )
+    provider_query = select(ProviderConfig).where(ProviderConfig.enabled.is_(True))
+    if station_ids is not None:
+        provider_query = provider_query.where(
+            ProviderConfig.fixed_station_id.in_(station_ids) | ProviderConfig.fixed_station_id.is_(None)
+        )
+    providers = list(db.scalars(provider_query))
     provider_ids = [provider.id for provider in providers]
     latest_by_provider: dict[str, dict[str, datetime]] = {
         provider_id: {} for provider_id in provider_ids

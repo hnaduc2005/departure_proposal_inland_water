@@ -5,20 +5,20 @@ import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { EvaluatedSimulationNode } from '../../types/simulation';
 import { CONDITION_META } from './simulationStatus';
-import { toVector } from './geometry';
 
 interface RouteNodeProps {
   node: EvaluatedSimulationNode;
+  position: THREE.Vector3;
+  endpoint: boolean;
   selected: boolean;
   current: boolean;
   passed: boolean;
   onSelect: (node: EvaluatedSimulationNode) => void;
 }
 
-export function RouteNode({ node, selected, current, passed, onSelect }: RouteNodeProps) {
+export function RouteNode({ node, position, endpoint, selected, current, passed, onSelect }: RouteNodeProps) {
   const markerRef = useRef<THREE.Mesh>(null);
   const meta = CONDITION_META[node.status];
-  const position = toVector(node.position3D, 0.55);
   const baseScale = selected ? 1.38 : node.status === 'RESTRICTED' ? 1.16 : 1;
 
   useFrame(({ clock }) => {
@@ -36,15 +36,8 @@ export function RouteNode({ node, selected, current, passed, onSelect }: RouteNo
           event.stopPropagation();
           onSelect(node);
         }}
-        onPointerOver={(event) => {
-          event.stopPropagation();
-          document.body.style.cursor = 'pointer';
-        }}
-        onPointerOut={() => {
-          document.body.style.cursor = 'default';
-        }}
       >
-        <sphereGeometry args={[0.34, 20, 20]} />
+        <sphereGeometry args={[endpoint ? 0.24 : 0.13, 18, 18]} />
         <meshStandardMaterial
           color={meta.color}
           emissive={meta.color}
@@ -52,11 +45,11 @@ export function RouteNode({ node, selected, current, passed, onSelect }: RouteNo
           roughness={0.36}
         />
       </mesh>
-      <mesh position={[0, -0.42, 0]}>
-        <cylinderGeometry args={[0.05, 0.08, 0.75, 12]} />
+      <mesh position={[0, -0.12, 0]}>
+        <cylinderGeometry args={[0.032, 0.05, 0.29, 12]} />
         <meshStandardMaterial color="#dbeafe" />
       </mesh>
-      <Html center distanceFactor={14} position={[0, 0.82, 0]}>
+      {(endpoint || selected) && <Html center zIndexRange={[4, 1]} position={[0, 0.56, 0]}>
         <button
           type="button"
           className={`sim-node-label ${selected ? 'is-selected' : ''} ${current ? 'is-current' : ''}`}
@@ -67,9 +60,9 @@ export function RouteNode({ node, selected, current, passed, onSelect }: RouteNo
           title={`${node.name} · ${node.waterLevelM?.toFixed(2) ?? '—'} m · ${meta.label}`}
           aria-label={`Mở thông tin ${node.name}`}
         >
-          {String(node.sequence).padStart(2, '0')}
+          {endpoint ? node.sequence === 1 ? 'Điểm đầu' : 'Điểm cuối' : String(node.sequence).padStart(2, '0')}
         </button>
-      </Html>
+      </Html>}
     </group>
   );
 }

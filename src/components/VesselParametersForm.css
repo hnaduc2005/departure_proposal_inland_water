@@ -1,0 +1,7 @@
+.vessel-parameters { min-width: 0; margin: 14px 0 0; padding: 14px; border: 1px solid var(--border-color, #cbd5e1); border-radius: 8px; background: var(--bg-card, #fff); }
+.vessel-parameters legend { padding: 0 6px; font-weight: 650; font-size: .9rem; }
+.vessel-parameters-toggle { display: flex; align-items: center; gap: 8px; font-size: .875rem; cursor: pointer; }
+.vessel-parameters-toggle input { accent-color: var(--accent-action, #0284c7); }
+.vessel-parameters-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 14px; }
+.vessel-parameters p { margin-top: 8px; color: var(--text-secondary, #64748b); font-size: .8rem; line-height: 1.5; }
+@media (max-width: 420px) { .vessel-parameters-fields { grid-template-columns: 1fr; } }

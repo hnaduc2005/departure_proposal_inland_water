@@ -48,7 +48,7 @@ Lần chạy đầu sau migration, backend nạp 5 trạm, phương tiện/tuy�
 
 ## Cấu hình nguồn mực nước
 
-Vào **Cấu hình → Nguồn API mực nước**. Adapter hỗ trợ GET/POST, JSON/CSV, đường dẫn lồng nhau bằng dấu chấm và quy đổi `m`, `cm`, `mm`.
+Vào **Cài đặt → Cài đặt nâng cao → Nguồn API mực nước**. Adapter hỗ trợ GET/POST, JSON/CSV, đường dẫn lồng nhau bằng dấu chấm và quy đổi `m`, `cm`, `mm`.
 
 Ví dụ response:
 
@@ -96,11 +96,13 @@ Lần chạy đầu backfill khoảng sáu tháng. Các lần sau truyền `sd`/
 
 Luồng vận hành mặc định dùng dữ liệu quan trắc mực nước, tọa độ trạm và tọa độ mạng sông. Các bundle mưa, thủy triều, khí tượng và địa hình bổ sung cũ được giữ trong kho để đối chiếu nhưng không được đọc bởi pipeline (`NCKH_CORE_DATA_ONLY=true`).
 
-Màn hình **Mô phỏng hành trình** dùng cùng lượt dự báo trong cơ sở dữ liệu với Dự báo, Phân tích hành trình, Đề xuất khởi hành và Tổng quan. Không có dự báo còn hiệu lực của model đang kích hoạt thì trả `INSUFFICIENT_DATA`, không sinh mực nước mock. Để chạy lại các artifact GNN–LSTM hiện có, cấu hình `NCKH_CORE_DATA_ONLY=false` trong `backend/.env` rồi khởi động lại backend; mỗi thời điểm chỉ có một model TEMPORAL/SPATIOTEMPORAL được kích hoạt.
+Pipeline luôn lấy quan trắc đủ 5 trạm: Tân Châu, Châu Đốc, Vàm Nao, Mỹ Thuận, Cần Thơ. **Dự báo mực nước** và kết quả dự báo chung trên **Tổng quan** dùng model 5 trạm. **Phân tích hành trình**, **Đề xuất khởi hành** và **Mô phỏng hành trình** dùng riêng model 2 trạm Châu Đốc–Cần Thơ. Hai lựa chọn model được kích hoạt độc lập; đổi model dự báo chung không xóa phương án mô phỏng đang giữ. Mỗi lượt pipeline tạo riêng hai lượt dự báo, lưu đúng model và mốc thời gian. Lỗi hoặc thiếu quan trắc của luồng 5 trạm không ngăn luồng mô phỏng 2 trạm tạo kết quả.
 
-Hành lang **Châu Đốc → Cần Thơ** (`r1`) dùng chung chiều dài từ cấu hình tuyến và hồ sơ phương tiện trong cơ sở dữ liệu. Hình dạng 12 nút/11 đoạn, đáy luồng, giới hạn tốc độ và công thức squat vẫn là giả định nghiên cứu. Chiều rộng tàu bị thiếu phải được bổ sung trong Cài đặt; hệ thống không tự lấy kích thước tàu mock để kết luận UKC.
+API `/api/forecasts/latest` mặc định trả dự báo chung; `?scope=simulation` trả dự báo dành cho hành trình. `/api/simulation/config` và `/api/forecast/runs` chỉ chọn luồng mô phỏng. API Tổng quan có thêm `simulation_forecast_run` để đối chiếu đề xuất; `latest_forecast_run` vẫn là dự báo chung. LSTM 5 trạm cần đủ 288 mốc đồng bộ trong 72 giờ; thiếu dữ liệu thì báo không khả dụng, giữ cả 5 trạm trên giao diện. Không tạo số đo hoặc chuyển dữ liệu cũ thành quan trắc mới. Không có dự báo hợp lệ cho hành trình thì trả `INSUFFICIENT_DATA`.
 
-Bộ đáy giả định được hạ cao độ thêm **2,30 m** so với blueprint ban đầu, từ khoảng −1,55…−0,89 m thành **−3,85…−3,19 m**; giữ chênh lệch địa hình và các nút thắt. Mức này được cân lại từ 2,50 m sau đối chiếu các cửa sổ khởi hành lịch sử 01–03/09/2026. Điều chỉnh được áp dụng một lần trong `assumed_route`, dùng chung cho mô phỏng, phân tích và đề xuất. Cao độ đáy do người vận hành nhập riêng được giữ nguyên và ưu tiên. Đây là kịch bản nghiên cứu, không phải kết quả khảo sát; dự báo model, thông số tàu và ngưỡng UKC không đổi. Thay đổi đáy tạo phiên bản giả định mới, nên cần chạy lại các kết quả đánh giá cũ.
+Hành lang **Châu Đốc → Cần Thơ** (`r1`) hiện bật ghép tuyến tham chiếu HydroRIVERS với điểm đáy Hull 2018 đọc trực tiếp từ Shapefile. Tuyến tham chiếu dài khoảng 110,906 km, 24 nút/23 đoạn; không sửa chiều dài cấu hình cũ trong DB. Mô phỏng, phân tích và đề xuất dùng chung tuyến này. Mặt cắt dọc hiển thị điểm đáy, độ phủ và khoảng trống. Đã đối chiếu bốn mốc trạm và ghi phép đồng nhất 0 m; còn thiếu căn cứ mốc Vàm Nao nên chưa ghép mặt nước IDW 5 trạm với đáy để tính UKC. Xem [cấu hình và giới hạn dữ liệu](backend/data/README_simulation_survey.md).
+
+Khi tắt ghép khảo sát bằng `simulation_survey.json: enabled=false`, chế độ giả định cũ vẫn có nhãn: blueprint 12 nút/11 đoạn, hạ cao độ đáy thêm 2,30 m một lần trong `assumed_route`, giữ cao độ đáy nhập riêng ở đầu/cuối. Khi đang chọn nguồn khảo sát, không dùng đáy giả định hoặc cao độ nhập theo blueprint cũ để lấp khoảng trống. Giới hạn tốc độ, bờ/bề rộng cảnh và công thức squat vẫn là giả định; hồ sơ tàu lấy từ DB. Đổi nguồn/cấu hình tạo phiên bản mới và cần phân tích lại phương án cũ.
 
 Phương án đạt UKC nhưng có dự trữ dưới 0,15 m hoặc cần giảm tốc mang trạng thái `caution` (đạt có cảnh báo), vẫn đủ điều kiện xếp hạng. Phân tích và đề xuất giữ cảnh báo từ engine mô phỏng thay vì hiển thị mọi phương án đạt bằng cùng màu xanh.
 
@@ -112,7 +114,26 @@ Phương án đạt UKC nhưng có dự trữ dưới 0,15 m hoặc cần giảm
 - `GET /api/forecast/runs`: metadata của lượt dự báo dùng chung, gồm model, phiên bản, thời gian hiệu lực và trạng thái dữ liệu.
 - `POST /api/decisions/recommend`: có thể truyền `forecast_run_id` và `required_ukc_m`; dùng chính engine mô phỏng để kiểm tra toàn tuyến và tính lại ETA sau khi đổi tốc độ.
 
-Trạm đầu/cuối đọc dự báo model trực tiếp; nút trung gian dùng IDW 1/d² từ năm trạm, với cùng cách tính ở API dự báo và mô phỏng. Nội suy thời gian tuyến tính chỉ thực hiện giữa hai mốc 15 phút liền kề. Mực nước hiển thị là dự báo trung tâm; UKC dùng cận dưới thấp nhất hai đầu đoạn trong thời gian di chuyển, lấy cả các mốc dự báo ở giữa. Đây là quy tắc bảo thủ trên thông số giả định, không phải khảo sát luồng hoặc chứng nhận an toàn.
+Trong mô phỏng, trạm đầu/cuối đọc dự báo 2 trạm trực tiếp; nút trung gian dùng trường nội suy triều của model này. Dự báo chung 5 trạm giữ kết quả tại cả 5 trạm và nội suy không gian riêng. Nội suy thời gian tuyến tính chỉ thực hiện giữa hai mốc 15 phút liền kề. Mực nước hiển thị là dự báo trung tâm; UKC dùng cận dưới thấp nhất hai đầu đoạn trong thời gian di chuyển, lấy cả các mốc dự báo ở giữa. Đây là quy tắc bảo thủ trên thông số giả định, không phải khảo sát luồng hoặc chứng nhận an toàn.
+
+### Mô phỏng 3D V_DOPS
+
+Mở **Mô phỏng hành trình** trên thanh điều hướng. Khu vực 3D tải riêng khi mở trang. Có thể xoay, kéo và thu phóng cảnh, theo tàu, hoặc chọn trạm để xem quan trắc và dự báo. Thanh thời gian phát hoặc tua trong khoảng khởi hành–ETA của lần chạy, theo giờ Việt Nam. Nếu WebGL gặp lỗi, bảng điều khiển và kết quả vẫn truy cập được.
+
+Trang gửi `includePlaybackHydrology: true` khi gọi `POST /api/simulation/run`. Backend trả thêm chuỗi mực nước từng nút và từng trạm từ chính lượt dự báo đã dùng để đánh giá chuyến đi, kể cả lượt tái dựng lịch sử. Giao diện dùng chuỗi này cho cao độ mặt nước và biểu đồ tại thời điểm đang xem. Màu đoạn tuyến, tốc độ, UKC và ETA lấy từ kết quả đánh giá của backend.
+
+Tọa độ trạm lấy từ API và vị trí tàu được nội suy theo lý trình. Ở chế độ **Toàn tuyến**, hình học lòng sông, bờ, kích thước công trình và gợn nước là minh họa. Khi thiếu dự báo, toàn cảnh dùng mặt nước minh họa và các ô số liệu hiển thị trạng thái thiếu. Chế độ **Đồ họa nhẹ** giảm mật độ cây, đổ bóng và chuyển động gợn nước.
+
+**Mặt cắt dọc** là góc nhìn mặc định. Mặt nước dùng dự báo của lượt đang xem và tàu đặt theo lý trình, với L, B, T thể hiện cùng tỷ lệ. UKC tĩnh ở tâm là `mực nước − cao độ đáy − mớn nước`. Mặt cắt cũng kiểm tra điểm đáy cao nhất trong phạm vi thân tàu, dọc tim luồng với đáy giả định và theo cả chiều ngang với mặt cắt khảo sát. Phát tự động dừng tại điểm tiếp xúc đầu tiên tìm được trong mô phỏng. Có thể tua để xem các lát cắt sau điểm dừng. UKC dùng cho tối ưu khởi hành vẫn lấy từ backend và có tính squat.
+
+Để nạp hồ sơ khảo sát, đặt `backend/data/longitudinal_profiles/r1.json` (hoặc thư mục tương ứng trong `NCKH_DATA_DIR`) rồi chạy lại mô phỏng. API hiện có trả hồ sơ khi `includeLongitudinalProfile` là `true`.
+
+- Hồ sơ gồm `routeId`, `routeLengthKm`, `waterDatum` và `waterDatumSource`. Lý trình tính từ đầu tuyến mô phỏng. Ghi hệ cao độ đã xác minh cho giá trị dự báo trong `waterDatum`.
+- `bed` tùy chọn có `datum`, `source` và `sections`. Mỗi mặt cắt có `chainageKm` và `points` gồm cặp `[offsetM, elevationM]`, từ bờ này sang bờ kia qua tim luồng tại offset 0. Hồ sơ phủ từ km 0 đến cuối tuyến.
+- Mỗi mục trong `bridges` có `id`, `name`, `datum`, `source`, `chainageKm`, `deckLengthM` theo hướng luồng, `spanWidthM` trong khoang thông thuyền và `soffitElevationM` tại kết cấu thấp nhất trên khoang. `minimumAirGapM` là ngưỡng khai thác có thể cung cấp thêm.
+- `vesselHeights` tra theo ID phương tiện. Mỗi mục có `airDraftM` ở điều kiện tải đang xét và `source`. Hệ thống dùng cao độ đáy kết cấu theo cùng hệ cao độ nước để tính hở đỉnh. Hồ sơ khác mốc sẽ được báo ở màn hình và loại khỏi phép tính tương ứng.
+
+Với ghép điểm đáy đang bật, mặt cắt dọc dùng `sampledBed` do backend tạo từ nguồn và không dựng mặt cắt ngang. Hồ sơ cầu ngoài chỉ ghép nếu lý trình và mốc nước khớp; đáy đánh giá vẫn do bộ ghép tuyến dùng chung quyết định. Khi tắt ghép điểm và không có hồ sơ khảo sát, mới dùng đường đáy giả định cũ. Các đại lượng phụ thuộc dữ liệu thiếu giữ trạng thái chưa đủ dữ liệu.
 
 Các phần chính:
 
@@ -190,9 +211,9 @@ luôn cảnh báo rằng kết quả không thay thế bình đồ độ sâu, t
 hiệu lực, hồ sơ đăng kiểm hoặc quyết định của người điều khiển. Copernicus DEM
 và JRC Surface Water tuyệt đối không được dùng làm cao độ đáy luồng.
 
-Khi có dữ liệu nghiệp vụ, vào **Cấu hình → Ngưỡng khai thác theo tuyến** để
-thay proxy bằng `surveyed_bathymetry` hoặc `official_operational_notice`, đồng
-thời nhập số văn bản/URL, hệ cao độ và ghi chú hiệu lực. Profile phương tiện
+Khi có dữ liệu nghiệp vụ, dùng `PUT /api/routes/{route_id}` để thay proxy bằng
+`surveyed_bathymetry` hoặc `official_operational_notice`, đồng thời nhập số văn
+bản/URL, hệ cao độ và ghi chú hiệu lực. Profile phương tiện
 tham chiếu cũng phải được thay bằng mớn nước, kích thước và UKC trong hồ sơ tàu
 thực tế.
 
@@ -257,3 +278,143 @@ Portal](https://portal.mrcmekong.org/time-series).
 Chọn giờ khởi hành trong quá khứ ở Mô phỏng/Phân tích/Đề xuất sẽ tự dựng dự báo bằng model đang kích hoạt. Cửa sổ đầu vào kết thúc ở mốc 15 phút trước mốc khởi hành đã làm tròn xuống; không dùng quan trắc sau giờ khởi hành. Kết quả mang nhãn `HISTORICAL`, được lưu với trạng thái `historical_completed`/`historical_partial` và dùng chung khi mở phương án sang mô phỏng. Các lượt này không thay thế dự báo trực tiếp hay tham gia tính sai số vận hành. Đây là tái dựng bằng model hiện tại, không mặc định là kiểm định ngoài mẫu.
 
 Thông số dài/rộng/mớn nước của v1–v4 lấy từ MRC 2023, Bảng 40, và JICA 2013, Bảng 3.3-33. Chi tiết và phạm vi áp dụng được công khai tại [danh mục nguồn tàu](backend/data/vessel_reference_sources.md), `backend/data/reference_inputs.json`, Cài đặt và các màn hình hành trình. Chỉ hồ sơ seed cũ còn nguyên được nâng cấp tự động; hồ sơ đã chỉnh sửa được giữ nguyên. Dữ liệu lịch sử đủ không đồng nghĩa luôn có giờ khởi hành đạt UKC: bảng vẫn trả các phương án và cho mở mô phỏng để xem vị trí không đạt ngưỡng.
+
+## Hai bộ chạy và model LSTM hai trạm kết hợp nội suy
+
+**Mô hình AI** giữ các model LSTM–GNN cũ và thêm engine `lstm2_tidal_route_v1`.
+Chọn **Dùng mô hình này** để chuyển bộ chạy; thao tác chỉ thay cờ kích hoạt,
+không xóa trọng số, bản ghi hay kết quả cũ. Sau khi chuyển, chọn **Chạy dự báo
+với mô hình đã chọn**. Khi model thiếu dữ liệu, hệ thống báo lý do và không tự
+bật một model khác. LSTM–GNN cũ vẫn cần đúng đầu vào và chính sách dữ liệu của nó.
+
+Gói mới là `outputs/lstm2_tidal_route_v1.zip`, xây dựng từ nguyên gói đã train
+`outputs/lstm_2stations_model.zip` và `preprocessed_2stations.zip`. Không train
+lại trọng số. Runtime NumPy hỗ trợ đúng mạng LSTM64 → LSTM32 → Dense64 → Dense192,
+được đối chiếu với 336 cửa sổ dự báo Keras đã xuất; chênh lệch lớn nhất khoảng
+`1.073e-6 m`. Đầu vào 288 × 2, đầu ra 96 × 2, bước 15 phút.
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.scripts.build_lstm2_route_model
+.\.venv\Scripts\python.exe -m backend.scripts.register_lstm2_route_model
+```
+
+Lệnh đăng ký không kích hoạt và không ghi đè model cũ. Có thể kích hoạt bằng
+giao diện; CLI cũng hỗ trợ `--activate`. Script lưu danh sách model và checksum
+artifact trước khi đăng ký trong `outputs/lstm2_route_deployment_20261120`.
+
+Nội suy dùng lý trình tuyến tham chiếu HydroRIVERS Châu Đốc → Cần Thơ.
+Theo nguyên lý [TCARI](https://repository.library.noaa.gov/view/noaa/1689/noaa_1689_DS1.pdf),
+nội suy riêng biên độ và pha của M2/S2/K1/O1, rồi cộng phần dư nội suy giữa hai
+đầu: `H(s,t) = (1-x)[H_CD(t)-T_CD(t)] + x[H_CT(t)-T_CT(t)] + T(s,t)`.
+Pha dùng nhánh chênh lệch ngắn nhất; hai trạm chưa xác định được trường pha bên
+trong. Đây là thích nghi một chiều, chưa phải mô hình thủy động lực hay TCARI
+hai chiều đầy đủ. Hệ số triều fit từ quan trắc tập train trong năm cuối trước
+24/04/2024. Biên sai số hai đầu lấy phân vị 95% sai số tuyệt đối từ 403 cửa sổ
+validation cách nhau ít nhất 24 giờ; tập này cũng đã dùng chọn epoch LSTM.
+Biên giữa tuyến cộng độ nhạy giữa nội suy triều và nội suy tuyến tính; **không
+phải khoảng tin cậy 95% đã kiểm chứng ở giữa tuyến**. Điểm tin cậy không gian
+legacy được lưu bằng 0 để biểu thị chưa hiệu chỉnh; giao diện hiển thị trạng
+thái chưa kiểm chứng thay cho phần trăm. Báo cáo test và baseline nằm trong
+`outputs/lstm2_tidal_route_v1.validation.json`.
+
+Mỗi lượt dự báo lưu cố định hệ số nội suy trong diagnostics, cùng 192 dự báo
+hai trạm. Biểu đồ, hành trình và playback dùng cùng trường mực nước; không tải
+lại hệ số của phiên bản mới cho một snapshot cũ. Tái dựng trước khi kết thúc
+giai đoạn calibration bị chặn để tránh dùng hệ số/sai số từ tương lai.
+
+Model mới chỉ yêu cầu chuyển mốc của Châu Đốc và Cần Thơ. Áp dụng offset 0 m
+theo hồ sơ tham chiếu `backend/data/water_datum_evidence.json`; không sửa cờ
+`vertical_datum_verified=false` của artifact huấn luyện gốc. Căn cứ hiện có là
+tài liệu/metadata, chưa phải lịch sử kiểm định mốc trạm đầy đủ. Chuyển về model
+năm trạm sẽ khôi phục yêu cầu đủ năm mốc, gồm Vàm Nao. Đáy khảo sát 2018 chỉ
+dùng tính độ sâu ở nơi đủ hỗ trợ đo, không dùng làm nhãn mực nước hoặc lấp các
+khoảng trống đáy. Sai số không gian cần quan trắc trung gian cùng thời kỳ để
+kiểm chứng.
+
+## Mô phỏng tàu trên mặt cắt đáy luồng
+
+### Nối đề xuất với mô phỏng và nhập thông số tàu
+
+Đối chiếu ngày 30/11/2026 đã chuyển model vận hành sang **LSTM 2 trạm + nội
+suy triều** (`lstm2_tidal_route_v1`). Pipeline của engine này chỉ gọi provider
+cố định Châu Đốc/Cần Thơ cùng các connector tổng hợp, đồng bộ với yêu cầu
+readiness và inference; nguồn Vàm Nao cũ không làm pipeline hai trạm báo lỗi.
+Khi chủ động đổi model trong giao diện, các snapshot đề xuất/mô phỏng giữ
+trong phiên được làm mới để tránh tiếp tục xem kết quả model trước.
+
+Trước khi ghép lại đáy, **điểm đáy gần tuyến** dùng vẽ và **điểm nông nhất
+trong bán kính tra cứu** dùng đánh giá khác nhau. Ví dụ bộ khảo sát tại km 95,25:
+hai cao độ lần lượt −8,269 m và −0,864 m; điểm nông cách mẫu tuyến khoảng
+188,4 m. HydroRIVERS là mạng sông tham chiếu, không phải tim luồng khảo sát.
+Kết quả không đạt của phép bao này chưa chứng minh mọi vệt chạy tàu trong sông
+đều thiếu UKC. Không đổi ngưỡng hoặc chọn điểm sâu để ép phương án đạt.
+Màn hình đề xuất hiển thị model, hiệu lực dự báo và nguyên nhân kèm các thành
+phần mực nước/đáy/mớn nước/squat cho phương án bị loại.
+
+Nguồn hiện hành dùng `bed_matching: VESSEL_CORRIDOR_TIN`: ghép mặt đáy tuyến
+tính theo tam giác từ điểm đo gốc, kiểm tra dải rộng đúng `widthM` của tàu.
+Bước dọc tối đa 50 m, chèn cả đỉnh gấp khúc của tuyến. Cao độ khống chế là
+giá trị lớn nhất trên giao giữa từng tam giác và dải chạy, không chỉ tại vài
+điểm lưới. Giữ cao độ nông hơn khi trùng XY. Mọi tam giác phải phủ hết ô dải,
+có cạnh không vượt 400 m và mọi đỉnh hỗ trợ cách ô không quá 200 m. Khoảng
+trống, vùng ngoài bao lồi và nguồn thẳng hàng không được coi là có đáy đo.
+Đánh giá đoạn mở rộng hai đầu thêm nửa chiều dài tàu, dùng cùng các ô dải
+với mặt cắt và kiểm tra tiếp xúc. Thay L/B làm đổi phiên bản cấu hình.
+
+Tùy chọn nối khoảng trống vẫn tách riêng và có nhãn giả định; bỏ chọn thì
+đoạn thiếu đáy trả `INSUFFICIENT_DATA`. Đây là ghép đáy trên tuyến HydroRIVERS
+đang có, không tự dịch tuyến sang điểm sâu hoặc tự nhận là tim luồng khảo sát.
+
+Màn hình **Đề xuất khởi hành** giữ nguyên khoảng tìm kiếm, thông số nhập và các
+phương án khi chuyển sang mô phỏng hoặc màn hình khác trong cùng phiên mở ứng
+dụng. Nút **Quay lại đề xuất** trong mô phỏng trở về bảng phương án đã tính.
+Ngay dưới phần tổng hợp, bảng **Tất cả phương án và đề xuất** hiển thị mọi
+mốc giờ, gồm đạt, không đạt và thiếu dữ liệu. Mỗi giờ đạt có thứ tự đề xuất;
+`Ưu tiên #1` là lựa chọn đứng đầu. Mặc định sắp theo giờ tăng dần, có thể đổi
+sang thứ tự đề xuất. Mỗi dòng có nút mô phỏng riêng; bộ đếm và bảng vẫn giữ
+nguyên khi quay về từ mô phỏng. Nút **Đổi thông số** đưa đến biểu mẫu kịch bản.
+Để thay bảng này bằng đánh giá của kịch bản mô phỏng mới, chạy lại mô phỏng rồi
+chọn **Đề xuất cho kịch bản này**.
+
+Cả hai màn hình có tùy chọn **Nhập thông số tàu cho hành trình**: chiều dài,
+chiều rộng, mớn nước, tốc độ khai thác và chiều cao trên mặt nước tùy chọn.
+Đây là đầu vào riêng của kịch bản, không cập nhật hồ sơ phương tiện trong DB.
+API nhận `vesselParameters` tại `/api/simulation/run` và `vessel_parameters`
+tại `/api/decisions/simulation` theo cùng hợp đồng `lengthM`, `widthM`,
+`draftM`, `speedKmh`, `airDraftM`. Đề xuất chuyển đầy đủ các đầu vào này, lượt
+dự báo, bước tốc độ, UKC và phiên bản cấu hình sang mô phỏng. Chiều cao chỉ
+tham gia mô phỏng hở đỉnh khi có dữ liệu cầu phù hợp.
+
+Mô phỏng hành trình mặc định mở **Thuyền trên mặt cắt**: cảnh cắt dọc 3D có
+thân tàu, phần chìm theo mớn nước thật, mặt nước từ model đang chọn, biên dạng
+đáy và đường điểm cạn lân cận. Bên dưới là mặt cắt toàn tuyến có biểu tượng tàu
+di chuyển, đường `H − T`, vùng thiếu UKC và nút nhảy đến từng đoạn cạn. Cảnh
+phối cảnh tuyến sông và màn hình điểm đo/TIN vẫn được giữ riêng.
+
+Tùy chọn **Nội suy đáy ở đoạn thiếu** bật mặc định cho kịch bản hiển thị.
+Giữ nguyên mọi mẫu đáy có hỗ trợ đo, nội suy tuyến tính theo lý trình qua các
+mẫu thiếu, giữ cao độ điểm gần nhất ở đầu/cuối thiếu. Với bộ hiện tại, toàn bộ
+445 mẫu có thể hiển thị: 276 mẫu có hỗ trợ, 164 mẫu nối khoảng trống, 5 mẫu giả
+định ở biên. Sọc vàng và nhãn tại tàu phân biệt phần giả định. Không có bất kỳ
+điểm hỗ trợ nào thì không sinh đáy thay thế. Bỏ chọn sẽ trả lại khoảng trống.
+
+Mặt cắt 3D kéo ngang từ biên dạng dọc để thấy rõ đáy tàu, không tự nhận là mặt
+cắt ngang đo đạc đầy đủ. Các điểm cạn lân cận trong vùng hỗ trợ được giữ lại
+bằng đường nét đứt và dùng kiểm tra dọc thân. UKC tĩnh trong cảnh là
+`H − T − z_cạn`, chưa trừ squat; kết quả backend về hành trình vẫn dùng đầu
+vào gốc và cận dưới dự báo. Dữ liệu đo, mô hình dự báo và đánh giá gốc không
+bị ghi đè bởi thao tác lấp khoảng trống. Thuyền vẫn hiển thị khi mắc cạn;
+**Dừng khi thiếu UKC / chạm đáy / va cầu** bật mặc định ở mọi góc nhìn.
+Tàu dừng tại đầu đoạn có UKC đánh giá dưới yêu cầu, hoặc tại thời điểm chạm
+đáy/va cầu nếu nguy cơ đó xuất hiện sớm hơn. Điểm dừng chặn cả phát nhanh
+và tua qua nguy cơ; đổi góc nhìn không bỏ qua giới hạn. Thông báo phân biệt
+dừng do UKC đánh giá của cả đoạn với chạm đáy tại tàu. Bỏ chọn tùy chọn này
+để xem tiếp kịch bản, không thay đổi kết quả đánh giá.
+
+Mặt cắt phân biệt **UKC tĩnh tại tàu** với **UKC đánh giá đoạn**. Kết quả
+đánh giá đoạn lấy trực tiếp từ backend, dùng cận dưới mực nước trong thời
+gian qua đoạn, đáy cao nhất dưới vệt chạy trên cả đoạn và trừ squat. Đoạn
+bị hạn chế được khoanh đỏ trên mặt cắt toàn tuyến và liệt kê kèm UKC/yêu
+cầu; không suy ra trạng thái hành trình từ biên dạng tĩnh. Màu nút từ 02
+đến Đích biểu thị kết quả đoạn vừa đi qua. Bảng cạnh mặt cắt hiển thị riêng
+mực nước, đáy, mớn nước, squat và UKC đánh giá của đoạn đang xem.

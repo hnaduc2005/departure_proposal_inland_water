@@ -17,7 +17,15 @@ class SimulationApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/simulation${path}`, init);
+  let response: Response;
+  try {
+    response = await fetch(`/api/simulation${path}`, { ...init, signal: init?.signal ?? AbortSignal.timeout(90_000) });
+  } catch (error) {
+    if (error instanceof DOMException && ['AbortError', 'TimeoutError'].includes(error.name)) {
+      throw new SimulationApiError('Dữ liệu mô phỏng phản hồi quá chậm. Hãy kiểm tra backend và thử tải lại.', 408);
+    }
+    throw error;
+  }
   if (!response.ok) {
     let message = `API mô phỏng trả về HTTP ${response.status}`;
     try {
@@ -38,7 +46,7 @@ export const simulationApi = {
   run: (payload: SimulationRunRequest) => request<SimulationResult>('/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, includePlaybackHydrology: true, includeLongitudinalProfile: true }),
   }),
 
   get: (simulationId: string) => request<SimulationResult>(`/${simulationId}`),
@@ -49,7 +57,7 @@ export const simulationApi = {
 
   getForecastRuns: async () => {
     const response = await fetch('/api/forecast/runs');
-    if (!response.ok) throw new SimulationApiError('Không tải được lượt dự báo GNN-LSTM', response.status);
+    if (!response.ok) throw new SimulationApiError('Không tải được lượt dự báo của mô hình đang chọn', response.status);
     return response.json() as Promise<ForecastRun[]>;
   },
 
@@ -59,10 +67,12 @@ export const simulationApi = {
   },
 };
 
-export function toLocalDateTimeInput(value: string): string {
-  const date = new Date(value);
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
+export function toSimulationDateTimeInput(value: string): string {
+  return new Date(Date.parse(value) + 7 * 3_600_000).toISOString().slice(0, 16);
+}
+
+export function parseSimulationDateTime(value: string): number {
+  return Date.parse(`${value}+07:00`);
 }
 
 export function formatSimulationTime(value: string): string {

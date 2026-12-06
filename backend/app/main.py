@@ -16,9 +16,10 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session, selectinload
 
 from .config import MODEL_DIR, config
+from .bathymetry_api import router as bathymetry_router
 from .model_artifacts import resolve_model_artifact
 from .database import SessionLocal, create_schema, engine, get_db, require_schema
-from .decisions import run_decision
+from .decisions import evaluate_departures, run_decision
 from .forecasting import ensure_utc
 from .gnn_artifact import (
     ENGINE_NAME as GNN_ENGINE_NAME,
@@ -38,6 +39,10 @@ from .lstm_runtime import (
     LstmArtifactError,
     inspect_lstm_artifact,
     load_lstm_model,
+)
+from .lstm2_route_runtime import (
+    ENGINE_NAME as HYBRID_ENGINE_NAME, inspect_hybrid_artifact, load_hybrid_model,
+    required_station_ids,
 )
 from .models import (
     DecisionOption,
@@ -69,6 +74,7 @@ from .schemas import (
     DashboardOut,
     DecisionOptionOut,
     DecisionRequest,
+    SimulationDecisionRequest,
     DecisionRunOut,
     ForecastRunOut,
     ForecastValueOut,
@@ -103,7 +109,7 @@ from .seed import (
 )
 from .supplemental import supplemental_status
 from .data_policy import CORE_ENGINES, POLICY_REASON, core_model_allowed, enforce_core_model_policy, policy_summary
-from .journey_context import ForecastSnapshot, JourneyContext, latest_shared_forecast
+from .journey_context import ForecastSnapshot, JourneyContext, latest_shared_forecast, latest_simulation_forecast, active_forecast_model
 
 
 @asynccontextmanager
@@ -147,6 +153,7 @@ app.add_middleware(
 app.include_router(journey_simulation_router)
 app.include_router(journey_route_router)
 app.include_router(journey_forecast_router)
+app.include_router(bathymetry_router)
 
 
 def _provider_out(provider: ProviderConfig) -> ProviderConfigOut:
@@ -265,15 +272,17 @@ def _forecast_out(db: Session, run: ForecastRun, include_values: bool = True) ->
     )
 
 
-def _decision_out(db: Session, run: DecisionRun) -> DecisionRunOut:
+def _decision_out(db: Session, run: DecisionRun, options: list[DecisionOption] | None = None,
+                  comparison: datetime | None = None) -> DecisionRunOut:
     forecast = db.get(ForecastRun, run.forecast_run_id) if run.forecast_run_id else None
-    options = list(
-        db.scalars(
+    if options is None:
+        options = list(db.scalars(
             select(DecisionOption)
             .where(DecisionOption.decision_run_id == run.id)
             .order_by(DecisionOption.rank.is_(None), DecisionOption.rank, DecisionOption.departure_at)
-        )
-    )
+        ))
+    else:
+        options = sorted(options, key=lambda row: (row.rank is None, row.rank or 0, row.departure_at))
     return DecisionRunOut(
         id=run.id,
         route_id=run.route_id,
@@ -283,6 +292,7 @@ def _decision_out(db: Session, run: DecisionRun) -> DecisionRunOut:
         status=run.status,
         selected_departure_at=ensure_utc(run.selected_departure_at) if run.selected_departure_at else None,
         selected_eta_at=ensure_utc(run.selected_eta_at) if run.selected_eta_at else None,
+        comparison_departure_at=comparison,
         explanations=json.loads(run.explanation_json or "[]"),
         options=[
             DecisionOptionOut(
@@ -323,6 +333,8 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
 
     now = utc_now()
     reasons: list[str] = []
+    selected_model = active_forecast_model(db)
+    required_stations = set(required_station_ids(selected_model))
     station_rows = list(
         db.execute(
             select(Station.id, Station.name, func.max(Observation.observed_at))
@@ -331,7 +343,7 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
                 (Observation.station_id == Station.id)
                 & (Observation.quality_status == "valid"),
             )
-            .where(Station.active.is_(True))
+            .where(Station.active.is_(True), Station.id.in_(required_stations))
             .group_by(Station.id, Station.name)
             .order_by(Station.id)
         )
@@ -352,7 +364,8 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
             reasons.append(f"station {station_id} has stale or missing observations")
 
     enabled_providers = list(
-        db.scalars(select(ProviderConfig).where(ProviderConfig.enabled.is_(True)))
+        db.scalars(select(ProviderConfig).where(ProviderConfig.enabled.is_(True),
+            (ProviderConfig.fixed_station_id.in_(required_stations)) | (ProviderConfig.fixed_station_id.is_(None))))
     )
     provider_checks = {
         item.id: {
@@ -371,21 +384,13 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
         for item in enabled_providers
     }
     if len(enabled_providers) < len(station_rows):
-        reasons.append("not every active station has an enabled provider")
+        reasons.append("not every required station has an enabled provider")
     if any(not value["healthy"] for value in provider_checks.values()):
         reasons.append(
             "one or more enabled providers are stale, unavailable, or failed their latest test"
         )
 
-    active_model = db.scalar(
-        select(ModelVersion)
-        .where(
-            ModelVersion.kind.in_((GNN_MODEL_KIND, "TEMPORAL")),
-            ModelVersion.active.is_(True),
-            ModelVersion.status == "operational",
-        )
-        .order_by((ModelVersion.kind == GNN_MODEL_KIND).desc(), ModelVersion.updated_at.desc())
-    )
+    active_model = selected_model
     model_check: dict[str, Any] = {"ready": False}
     if not active_model:
         reasons.append("no operational forecasting model is active")
@@ -395,6 +400,8 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> dict[str, An
                 if not active_model.artifact_path:
                     raise GnnRuntimeError("artifact path is missing")
                 load_gnn_lstm_model(resolve_model_artifact(active_model, model_dir=MODEL_DIR))
+            elif active_model.engine == HYBRID_ENGINE_NAME:
+                load_hybrid_model(resolve_model_artifact(active_model, model_dir=MODEL_DIR))
             elif active_model.engine == LSTM_ENGINE_NAME:
                 if not active_model.artifact_path:
                     raise LstmArtifactError("artifact path is missing")
@@ -792,12 +799,13 @@ def list_models(db: Session = Depends(get_db)) -> list[ModelOut]:
                 ),
                 benchmark_metric=benchmark_metric,
                 artifact_validated=artifact_validated,
+                forecast_scope="simulation" if model.engine == HYBRID_ENGINE_NAME else "monitoring",
                 activation_allowed=core_model_allowed(model.engine),
                 activation_blocked_reason=(None if core_model_allowed(model.engine) else
                     "Model dùng dữ liệu giả lập và không thuộc luồng vận hành hiện tại."
                     if manifest.get("simulation_only") else POLICY_REASON),
                 simulation_compatible=(
-                    model.engine in {GNN_ENGINE_NAME, ROUTE_GNN_ENGINE_NAME}
+                    model.engine in {GNN_ENGINE_NAME, ROUTE_GNN_ENGINE_NAME, HYBRID_ENGINE_NAME}
                     and bool(model.artifact_path)
                 ),
             )
@@ -810,7 +818,7 @@ async def import_model(
     request: Request,
     name: str = Query(min_length=1, max_length=180),
     kind: str = Query(
-        pattern="^(TEMPORAL|SPATIAL|SPATIOTEMPORAL|LSTM|GNN|GNN_LSTM)$"
+        pattern="^(TEMPORAL|SPATIAL|SPATIOTEMPORAL|LSTM|GNN|GNN_LSTM|HYBRID)$"
     ),
     version: str = Query(min_length=1, max_length=64),
     db: Session = Depends(get_db),
@@ -847,7 +855,11 @@ async def import_model(
                 manifest = json.loads(archive.read("manifest.json"))
                 if not isinstance(manifest, dict):
                     raise ValueError("manifest.json must contain a JSON object")
-                if str(manifest.get("engine")) == GNN_ENGINE_NAME:
+                if str(manifest.get("engine")) == HYBRID_ENGINE_NAME:
+                    if kind not in {"HYBRID", "SPATIOTEMPORAL"}:
+                        raise ValueError("LSTM2–TidalRoute must be imported as HYBRID/SPATIOTEMPORAL")
+                    manifest = inspect_hybrid_artifact(body)[0]
+                elif str(manifest.get("engine")) == GNN_ENGINE_NAME:
                     if kind not in {
                         "GNN_LSTM",
                         "SPATIOTEMPORAL",
@@ -871,7 +883,7 @@ async def import_model(
                         )
                     manifest = inspect_route_gnn_artifact(body)
                 else:
-                    if kind in {"GNN_LSTM", "SPATIOTEMPORAL"}:
+                    if kind in {"GNN_LSTM", "SPATIOTEMPORAL", "HYBRID"}:
                         raise ValueError(
                             "GNN_LSTM/SPATIOTEMPORAL is reserved for the "
                             f"validated {GNN_ENGINE_NAME!r} joint artifact engine"
@@ -905,7 +917,7 @@ async def import_model(
     if len(engine_name) > 64:
         raise HTTPException(status_code=422, detail="manifest.engine exceeds 64 characters")
     resolved_version = version
-    if engine_name in {GNN_ENGINE_NAME, ROUTE_GNN_ENGINE_NAME} and manifest.get("version") is not None:
+    if engine_name in {GNN_ENGINE_NAME, ROUTE_GNN_ENGINE_NAME, HYBRID_ENGINE_NAME} and manifest.get("version") is not None:
         # Strict artifact validation has already checked this value. The
         # package version must win over the import form's generic default so
         # registry and runtime diagnostics identify the actual trained model.
@@ -942,7 +954,7 @@ async def import_model(
     model_id = f"model-{uuid.uuid4().hex[:12]}"
     artifact_path = MODEL_DIR / f"{model_id}.zip"
     artifact_path.write_bytes(body)
-    if engine_name == GNN_ENGINE_NAME:
+    if engine_name in {GNN_ENGINE_NAME, HYBRID_ENGINE_NAME}:
         # This package trains its temporal LSTM encoder and spatial GNN
         # jointly.  It must occupy its own registry lane; classifying it as a
         # temporal-only or spatial-only model would let incompatible models
@@ -1002,6 +1014,7 @@ def activate_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
         LSTM_ENGINE_NAME,
         GNN_ENGINE_NAME,
         ROUTE_GNN_ENGINE_NAME,
+        HYBRID_ENGINE_NAME,
     }
     if model.engine not in supported:
         raise HTTPException(
@@ -1010,7 +1023,14 @@ def activate_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
                 f"Model engine {model.engine!r} is registered but its runtime adapter is not installed"
             ),
         )
-    if model.engine == GNN_ENGINE_NAME:
+    if model.engine == HYBRID_ENGINE_NAME:
+        if model.kind != GNN_MODEL_KIND or not model.artifact_path:
+            raise HTTPException(409, "Hybrid model requires a SPATIOTEMPORAL artifact")
+        try:
+            load_hybrid_model(resolve_model_artifact(model, model_dir=MODEL_DIR))
+        except (OSError, ValueError) as exc:
+            raise HTTPException(409, f"Hybrid runtime validation failed: {exc}") from exc
+    elif model.engine == GNN_ENGINE_NAME:
         if model.kind != GNN_MODEL_KIND:
             raise HTTPException(
                 status_code=409,
@@ -1055,22 +1075,24 @@ def activate_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
                 status_code=409,
                 detail=f"LSTM artifact validation failed: {exc}",
             ) from exc
-    # TEMPORAL and SPATIOTEMPORAL are alternative primary forecast engines.
-    # Activating either one atomically disables the other while the SPATIAL
-    # interpolation baseline remains in its independent lane.
-    activation_kinds = (
-        ["TEMPORAL", GNN_MODEL_KIND]
-        if model.kind in {"TEMPORAL", GNN_MODEL_KIND}
-        else [model.kind]
-    )
+    # Five-station monitoring and two-station simulation keep independent selections.
+    selection = select(ModelVersion)
+    if model.engine == HYBRID_ENGINE_NAME:
+        selection = selection.where(ModelVersion.engine == HYBRID_ENGINE_NAME)
+    elif model.kind in {"TEMPORAL", GNN_MODEL_KIND}:
+        selection = selection.where(ModelVersion.kind.in_(("TEMPORAL", GNN_MODEL_KIND)), ModelVersion.engine != HYBRID_ENGINE_NAME)
+    else:
+        selection = selection.where(ModelVersion.kind == model.kind)
     for active_model in db.scalars(
-        select(ModelVersion).where(ModelVersion.kind.in_(activation_kinds))
+        selection
+        .order_by(ModelVersion.id).with_for_update().execution_options(populate_existing=True)
     ):
         active_model.active = active_model.id == model.id
     model.status = "operational"
     db.commit()
     db.refresh(model)
     output = ModelOut.model_validate(model)
+    output.forecast_scope = "simulation" if model.engine == HYBRID_ENGINE_NAME else "monitoring"
     try:
         manifest = json.loads(model.manifest_json or "{}")
     except json.JSONDecodeError:
@@ -1089,9 +1111,10 @@ def activate_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
 def latest_forecast(
     station_id: str | None = None,
     run_id: str | None = None,
+    scope: str = Query(default="monitoring", pattern="^(monitoring|simulation)$"),
     db: Session = Depends(get_db),
 ) -> ForecastRunOut | None:
-    run = db.get(ForecastRun, run_id) if run_id else latest_shared_forecast(db)
+    run = db.get(ForecastRun, run_id) if run_id else (latest_simulation_forecast(db) if scope == "simulation" else latest_shared_forecast(db))
     if not run:
         return None
     output = _forecast_out(db, run)
@@ -1182,10 +1205,19 @@ def recommend_departure(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.post(f"{config.api_prefix}/decisions/simulation", response_model=DecisionRunOut)
+def compare_simulated_departures(payload: SimulationDecisionRequest, db: Session = Depends(get_db)) -> DecisionRunOut:
+    try:
+        run, options, comparison = evaluate_departures(db, payload)
+        return _decision_out(db, run, options, comparison)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.get(f"{config.api_prefix}/decisions/latest", response_model=DecisionRunOut | None)
 def latest_decision(db: Session = Depends(get_db)) -> DecisionRunOut | None:
-    forecast = latest_shared_forecast(db)
-    if forecast is None or ForecastSnapshot(db, forecast).issue:
+    forecast = latest_simulation_forecast(db)
+    if forecast is None or ForecastSnapshot(db, forecast, scope="simulation").issue:
         return None
     run = db.scalar(
         select(DecisionRun)
@@ -1236,6 +1268,7 @@ def dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         stations=stations,
         observation_series=list(series_by_time.values()),
         latest_forecast_run=_forecast_out(db, forecast, include_values=False) if forecast else None,
+        simulation_forecast_run=_forecast_out(db, simulation_forecast, include_values=False) if (simulation_forecast := latest_simulation_forecast(db)) else None,
         latest_decision=latest_decision(db),
         pipeline_status=PipelineStatusOut.model_validate(scheduler.status()),
         network=network_stats(db),

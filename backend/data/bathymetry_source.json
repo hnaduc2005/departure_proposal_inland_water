@@ -1,0 +1,10 @@
+{
+  "path": "D:/DATANC/1-VMD_Channel_BedLevels_2018 (/VMD_Channel_BedLevels_2018/VMD_Channel_BedLevels_2018.shp",
+  "name": "Vietnamese Mekong Delta Channel Bed Elevations 2018",
+  "elevation_field": "Z_HonDau_m",
+  "vertical_datum": "Hon Dau mean sea level",
+  "vertical_datum_source": "University of Hull, hull:17952, description_ssm in solr.xml",
+  "survey_year": 2018,
+  "source_url": "https://api.library.hull.ac.uk/hydra-contents/hull-17952/",
+  "license": "CC BY-NC-SA 4.0"
+}

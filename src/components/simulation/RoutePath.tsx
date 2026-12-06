@@ -1,88 +1,48 @@
 import { Line } from '@react-three/drei';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import type {
-  EvaluatedSimulationNode,
-  SimulationNodeDefinition,
-  SimulationSegment,
-} from '../../types/simulation';
+import type { SimulationSegment, WaterSample } from '../../types/simulation';
+import type { RiverLayout } from './geometry';
 import { CONDITION_META } from './simulationStatus';
 
 interface RoutePathProps {
-  curve: THREE.CatmullRomCurve3;
-  nodes: SimulationNodeDefinition[];
-  evaluatedNodes: EvaluatedSimulationNode[];
+  layout: RiverLayout;
+  samples: WaterSample[];
   segments: SimulationSegment[];
   selectedSegmentId: string | null;
   currentSegmentId: string | null;
-  elapsedMinutes: number;
-  totalDistanceKm: number;
   onSelectSegment: (segment: SimulationSegment) => void;
   onHoverSegment: (segment: SimulationSegment | null) => void;
 }
 
-export function RoutePath({
-  curve,
-  nodes,
-  evaluatedNodes,
-  segments,
-  selectedSegmentId,
-  currentSegmentId,
-  elapsedMinutes,
-  totalDistanceKm,
-  onSelectSegment,
-  onHoverSegment,
-}: RoutePathProps) {
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
-  const evaluatedById = new Map(evaluatedNodes.map((node) => [node.nodeId, node]));
+export function RoutePath({ layout, samples, segments, selectedSegmentId, currentSegmentId, onSelectSegment, onHoverSegment }: RoutePathProps) {
+  const lines = useMemo(() => segments.map((segment, index) => {
+    const start = layout.chainages[index];
+    const end = layout.chainages[index + 1];
+    const points = Array.from({ length: 11 }, (_, sample) => {
+      const progress = THREE.MathUtils.lerp(start, end, sample / 10);
+      const point = layout.point(progress);
+      point.y = layout.waterY(samples, progress) + 0.12;
+      return point;
+    });
+    const heading = layout.frame((start + end) / 2).tangent;
+    return { segment, points, arrowHeading: Math.atan2(heading.x, heading.z) };
+  }), [layout, samples, segments]);
 
-  return (
-    <group>
-      {segments.map((segment) => {
-        const start = nodeById.get(segment.startNodeId);
-        const end = nodeById.get(segment.endNodeId);
-        if (!start || !end) return null;
-        const selected = selectedSegmentId === segment.id;
-        const current = currentSegmentId === segment.id;
-        const completed = elapsedMinutes >= (
-          evaluatedById.get(segment.endNodeId)?.cumulativeTravelTimeMinutes ?? Number.POSITIVE_INFINITY
-        );
-        const startProgress = start.distanceFromStartKm / totalDistanceKm;
-        const endProgress = end.distanceFromStartKm / totalDistanceKm;
-        const points = Array.from({ length: 13 }, (_, index) => {
-          const progress = startProgress + (endProgress - startProgress) * (index / 12);
-          return curve.getPointAt(Math.max(0, Math.min(1, progress))).add(new THREE.Vector3(0, 0.18, 0));
-        });
-        const color = selected
-          ? '#f8fafc'
-          : current
-            ? '#22d3ee'
-            : completed
-              ? '#64748b'
-              : CONDITION_META[segment.status].color;
-        return (
-          <Line
-            key={segment.id}
-            points={points}
-            color={color}
-            lineWidth={selected ? 8 : current ? 7 : 4.5}
-            transparent
-            opacity={completed && !selected ? 0.56 : 0.92}
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelectSegment(segment);
-            }}
-            onPointerOver={(event) => {
-              event.stopPropagation();
-              document.body.style.cursor = 'pointer';
-              onHoverSegment(segment);
-            }}
-            onPointerOut={() => {
-              document.body.style.cursor = 'default';
-              onHoverSegment(null);
-            }}
-          />
-        );
-      })}
-    </group>
-  );
+  return <group>
+    {lines.map(({ segment, points, arrowHeading }) => {
+      const emphasized = selectedSegmentId === segment.id || currentSegmentId === segment.id;
+      const color = CONDITION_META[segment.status].color;
+      return <group key={segment.id}>
+        {emphasized && <Line points={points} color="#18313d" lineWidth={8} depthWrite={false} renderOrder={2} />}
+        <Line points={points} color={color} lineWidth={emphasized ? 5 : 3} renderOrder={3}
+          onClick={(event) => { event.stopPropagation(); onSelectSegment(segment); }}
+          onPointerOver={(event) => { event.stopPropagation(); onHoverSegment(segment); }}
+          onPointerOut={() => onHoverSegment(null)} />
+        <group position={points[5]} rotation-y={arrowHeading}>
+          <Line points={[[-.30, .04, -.14], [0, .04, .22], [.30, .04, -.14]]} color={color} lineWidth={3} />
+        </group>
+      </group>;
+    })}
+  </group>;
 }

@@ -13,8 +13,16 @@ from backend.app.schemas import DecisionRequest
 from backend.app.seed import seed_reference_data
 
 
+def test_simulation_request_only_accepts_chau_doc_can_tho_route():
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError, match="routeId"):
+        SimulationRunRequest(routeId="another-route", vesselId="v1", departureTime=datetime.now(timezone.utc))
+
+
 @pytest.fixture
-def scenario():
+def scenario(monkeypatch, tmp_path):
+    # Legacy assumption tests never depend on a workstation's selected survey.
+    monkeypatch.setattr("backend.app.survey_route.SURVEY_CONFIG", tmp_path / "unconfigured.json")
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine, expire_on_commit=False) as db:
@@ -64,6 +72,125 @@ def test_simulation_and_decision_share_every_arrival_level_and_ukc(scenario):
     assert reset_simulation(simulation["id"]) is simulation
 
 
+def test_custom_vessel_recommendation_replays_same_inputs_without_updating_saved_vessel(scenario):
+    from backend.app.decisions import evaluate_departures
+    from backend.app.schemas import JourneyVesselParameters, SimulationDecisionRequest
+
+    db, run, departure = scenario
+    parameters = JourneyVesselParameters(lengthM=75, widthM=13, draftM=2.7, speedKmh=10, airDraftM=4.2)
+    request = SimulationDecisionRequest(route_id="r1", vessel_id="v1", forecast_run_id=run.id,
+        search_start_at=departure, search_end_at=departure + timedelta(minutes=30),
+        required_ukc_m=.4, speed_step_kmh=1, fill_bed_gaps=True, vessel_parameters=parameters)
+    _, options, _ = evaluate_departures(db, request)
+    for option in options:
+        checks = json.loads(option.checks_json)
+        simulation = run_journey_simulation(SimulationRunRequest(routeId="r1", vesselId="v1",
+            departureTime=option.departure_at, forecastRunId=run.id, pinForecast=True,
+            contextVersion=checks[0]["context_version"], vesselParameters=parameters,
+            configuration={"requiredUKC": .4, "speedStep": 1, "fillBedGaps": True}), db)
+        assert simulation["vesselParameters"] == parameters.model_dump()
+        assert simulation["vessel"]["lengthM"] == 75
+        assert simulation["vessel"]["widthM"] == 13
+        assert simulation["vessel"]["draftM"] == 2.7
+        assert simulation["vessel"]["maxSpeedKmh"] == 10
+        assert simulation["vessel"]["airDraftM"] == 4.2
+        assert simulation["dataQuality"]["vessel"] == "OPERATOR_INPUT"
+        assert option.eta_at == datetime.fromisoformat(simulation["eta"])
+        for check, node in zip(checks, simulation["nodes"], strict=True):
+            assert check["arrival_at"] == node["arrivalTime"]
+            assert check["ukc_m"] == node["ukcM"]
+            assert node["vesselDraftM"] == 2.7
+    db.commit()
+    db.expire_all()
+    saved = db.get(Vessel, "v1")
+    assert (saved.length_m, saved.width_m, saved.draft_m, saved.speed_kmh) == (60, 10, 2, 12)
+
+
+def test_replay_rejects_changed_or_omitted_custom_vessel_parameters(scenario):
+    from backend.app.schemas import JourneyVesselParameters
+
+    db, run, departure = scenario
+    parameters = JourneyVesselParameters(lengthM=75, widthM=13, draftM=2.7, speedKmh=10)
+    result = evaluate_journey(db, route_id="r1", vessel_id="v1", departure_time=departure,
+                              vessel_parameters=parameters)
+    for changed in (None, parameters.model_copy(update={"draftM": 3})):
+        with pytest.raises(ValueError, match="đã thay đổi"):
+            evaluate_journey(db, route_id="r1", vessel_id="v1", departure_time=departure,
+                             forecast_id=run.id, expected_context_version=result["contextVersion"],
+                             vessel_parameters=changed)
+
+
+def test_bridge_constraints_rank_departures_and_replay_the_same_checks(scenario, monkeypatch):
+    from backend.app.decisions import evaluate_departures
+    from backend.app.schemas import JourneyVesselParameters, SimulationDecisionRequest
+
+    db, run, departure = scenario
+    route = assumed_route(db, "r1")
+    route["surveyIntegration"] = {"datum": "test-datum", "waterOffsets": dict.fromkeys(("tc", "cd", "vn", "mt", "ct"), 0)}
+    monkeypatch.setattr("backend.app.journey_context.simulation_route", lambda *args: route)
+    bridge = {"id": "test-bridge", "name": "Cầu thử", "datum": "test-datum", "source": "test",
+              "chainageKm": 1, "deckLengthM": 20, "spanWidthM": 75, "soffitElevationM": 14,
+              "minimumAirGapM": .5, "requiredLateralClearanceM": 2, "assumed": True}
+    profile = {"waterDatum": "test-datum", "bridges": [bridge], "vesselHeight": None}
+    monkeypatch.setattr("backend.app.journey_context.load_longitudinal_profile", lambda *args: (profile, None))
+
+    parameters = JourneyVesselParameters(lengthM=60, widthM=10, draftM=1.5, speedKmh=12, airDraftM=8)
+    probe = SimulationDecisionRequest(vessel_id="v1", forecast_run_id=run.id, search_start_at=departure,
+        search_end_at=departure + timedelta(hours=3), step_minutes=60, check_bridges=True, vessel_parameters=parameters)
+    _, options, _ = evaluate_departures(db, probe)
+    assert len(options) == 4 and all(option.feasible for option in options)
+    middle = [json.loads(option.checks_json)[-1]["assessment_level_m"] for option in options[1:3]]
+    threshold = 14 - .5 - sum(middle) / 2
+    request = probe.model_copy(update={"vessel_parameters": parameters.model_copy(update={"airDraftM": threshold})})
+    ranked, options, _ = evaluate_departures(db, request)
+    assert [option.feasible for option in options] == [True, True, False, False]
+    assert [option.rank for option in options] == [1, 2, None, None]
+    assert ranked.selected_departure_at == departure
+    assert options[2].bottleneck_name == "Cầu thử" and "hở đỉnh" in options[2].rejection_reason
+    for option in options:
+        checks = json.loads(option.checks_json)
+        replay = run_journey_simulation(SimulationRunRequest(vesselId="v1", forecastRunId=run.id, pinForecast=True,
+            departureTime=option.departure_at, contextVersion=checks[0]["context_version"],
+            vesselParameters=request.vessel_parameters, configuration={"checkBridges": True}), db)
+        assert replay["bridgeChecks"] == [checks[-1]["bridge_check"]]
+        assert datetime.fromisoformat(replay["eta"]) == option.eta_at
+        assert replay["configuration"]["checkBridges"] is True
+
+    _, deadline_options, _ = evaluate_departures(db, request.model_copy(update={"deadline_at": options[0].eta_at}))
+    assert [option.feasible for option in deadline_options] == [True, False, False, False]
+    assert "hạn cập bến" in deadline_options[1].rejection_reason
+
+    profile["defaultVesselHeight"] = {"airDraftM": 5., "source": "Giả lập"}
+    for supplied in (None, parameters.model_copy(update={"airDraftM": None}), parameters):
+        _, results, _ = evaluate_departures(db, probe.model_copy(update={"vessel_parameters": supplied}))
+        check = json.loads(results[0].checks_json)[-1]
+        replay = run_journey_simulation(SimulationRunRequest(vesselId="v1", forecastRunId=run.id, pinForecast=True,
+            departureTime=results[0].departure_at, contextVersion=check["context_version"], vesselParameters=supplied,
+            includeLongitudinalProfile=True, configuration={"checkBridges": True}), db)
+        height = supplied.airDraftM if supplied and supplied.airDraftM else 5.
+        assert replay["bridgeChecks"][0] == check["bridge_check"]
+        assert check["bridge_check"]["airDraftM"] == replay["longitudinalProfile"]["vesselHeight"]["airDraftM"] == height
+        assert replay["vessel"]["airDraftAssumed"] == (height == 5.)
+        assert check["bridge_check"]["status"] == "SAFE"
+
+
+@pytest.mark.parametrize("invalid", [
+    {"lengthM": 0}, {"widthM": -1}, {"widthM": 61}, {"draftM": 21},
+    {"speedKmh": 101}, {"draftM": float("nan")}, {"lengthM": float("inf")}, {"airDraftM": 0},
+])
+def test_journey_endpoints_validate_custom_vessel_parameters(invalid):
+    from pydantic import ValidationError
+    from backend.app.schemas import SimulationDecisionRequest
+
+    parameters = {"lengthM": 60, "widthM": 10, "draftM": 2, "speedKmh": 12, **invalid}
+    departure = datetime.now(timezone.utc)
+    with pytest.raises(ValidationError):
+        SimulationRunRequest(vesselId="v1", departureTime=departure, vesselParameters=parameters)
+    with pytest.raises(ValidationError):
+        SimulationDecisionRequest(vessel_id="v1", search_start_at=departure,
+            search_end_at=departure + timedelta(hours=1), vessel_parameters=parameters)
+
+
 def test_forecast_temporal_interpolation_and_no_extrapolation(scenario):
     db, run, departure = scenario
     snapshot = ForecastSnapshot(db, run)
@@ -74,6 +201,30 @@ def test_forecast_temporal_interpolation_and_no_extrapolation(scenario):
     assert middle["predicted"] == pytest.approx((left["predicted"] + right["predicted"]) / 2)
     assert middle["lower"] < middle["predicted"]
     assert snapshot.reading(node, snapshot.end + timedelta(seconds=1))["predicted"] is None
+
+
+def test_playback_samples_follow_the_exact_simulation_snapshot(scenario):
+    db, run, departure = scenario
+    request = dict(routeId="r1", vesselId="v1", departureTime=departure, forecastRunId=run.id)
+    original = run_journey_simulation(SimulationRunRequest(**request), db)
+    result = run_journey_simulation(SimulationRunRequest(**request, includePlaybackHydrology=True), db)
+    assert "playbackHydrology" not in original
+    assert result["segments"] == original["segments"]
+    hydrology = result["playbackHydrology"]
+    times = [datetime.fromisoformat(timestamp) for timestamp in hydrology["timestamps"]]
+    assert times == sorted(set(times)) and departure in times
+    assert set(hydrology["stations"]) == {"cd", "ct", "mt", "tc", "vn"}
+    snapshot = ForecastSnapshot(db, run)
+    sample_index = times.index(departure)
+    for node in result["route"]["nodes"]:
+        expected = snapshot.reading(node, departure)
+        assert hydrology["nodes"][node["id"]][sample_index] == [expected["predicted"], expected["lower"], expected["upper"]]
+    assert hydrology["stations"]["cd"] == hydrology["nodes"][result["route"]["nodes"][0]["id"]]
+
+    run.data_cutoff_at -= timedelta(days=1)
+    db.commit()
+    unavailable = run_journey_simulation(SimulationRunRequest(**request, includePlaybackHydrology=True), db)
+    assert unavailable["playbackHydrology"] is None
 
 
 def test_deeper_assumed_route_is_stable_and_respects_explicit_bed(scenario):
@@ -106,8 +257,15 @@ def test_switching_model_never_relabels_previous_model_forecast(scenario):
     assert result["summary"]["overallStatus"] == "INSUFFICIENT_DATA"
 
 
-@pytest.mark.parametrize("fault", ["expired", "stale_input", "stale_run", "missing_width", "missing_bounds"])
-def test_missing_or_stale_data_cannot_produce_feasible_journey(scenario, fault):
+@pytest.mark.parametrize(("fault", "reason_text"), [
+    ("expired", "Dự báo đã hết hạn"),
+    ("stale_input", "Quan trắc đầu vào đã cũ"),
+    ("stale_run", "dự báo đã cũ"),
+    ("missing_width", "Thiếu chiều rộng tàu"),
+    ("missing_bounds", "Thiếu cận dưới mực nước dự báo"),
+    ("short_horizon", "Thời gian đi qua vượt quá thời hạn dự báo"),
+])
+def test_missing_or_stale_data_cannot_produce_feasible_journey(scenario, fault, reason_text):
     db, run, departure = scenario
     if fault == "expired":
         for value in db.scalars(select(ForecastValue)):
@@ -118,6 +276,9 @@ def test_missing_or_stale_data_cannot_produce_feasible_journey(scenario, fault):
         run.generated_at -= timedelta(hours=2)
     elif fault == "missing_width":
         db.get(Vessel, "v1").width_m = None
+    elif fault == "short_horizon":
+        for value in db.scalars(select(ForecastValue).where(ForecastValue.target_at > departure + timedelta(minutes=15))):
+            db.delete(value)
     else:
         for value in db.scalars(select(ForecastValue)):
             value.lower_bound_m = None
@@ -128,6 +289,8 @@ def test_missing_or_stale_data_cannot_produce_feasible_journey(scenario, fault):
                             search_end_at=departure + timedelta(minutes=1), step_minutes=30))
     assert decision.status == "insufficient_data"
     assert decision.selected_departure_at is None
+    option = db.scalar(select(DecisionOption).where(DecisionOption.decision_run_id == decision.id))
+    assert reason_text in option.rejection_reason
 
 
 def test_assessment_uses_lower_bound_even_if_central_prediction_is_high(scenario):
@@ -260,7 +423,7 @@ def test_old_departure_reconstructs_causal_forecast_without_expiry_or_future_lea
     db, live, _ = scenario
     departure = _historical_observations(db)
     result = evaluate_journey(db, route_id="r1", vessel_id="v1", departure_time=departure,
-                              forecast_id=live.id)  # Ignore a stale UI default for another date.
+                              forecast_id=live.id, include_playback_hydrology=True)  # Ignore a stale UI default for another date.
     metadata = result["forecastRun"]
     assert metadata["mode"] == "HISTORICAL"
     assert metadata["available"] is True
@@ -268,6 +431,8 @@ def test_old_departure_reconstructs_causal_forecast_without_expiry_or_future_lea
     assert result["dataMode"] == "HISTORICAL_WITH_ASSUMPTIONS"
     assert all(node["waterLevelM"] is not None and node["waterLevelM"] < 10 for node in result["nodes"])
     assert result["summary"]["overallStatus"] in {"SUITABLE", "CAUTION"}
+    assert departure.isoformat() in result["playbackHydrology"]["timestamps"]
+    assert max(value[0] for value in result["playbackHydrology"]["stations"]["cd"] if value[0] is not None) < 10
     assert latest_shared_forecast(db).id == live.id
 
 

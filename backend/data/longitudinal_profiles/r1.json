@@ -1,0 +1,54 @@
+{
+  "routeId": "r1",
+  "routeLengthKm": 110.90603993946075,
+  "routeGeometryVersion": "2ca529db3466a565",
+  "waterDatum": "Hon Dau mean sea level",
+  "waterDatumSource": "Kịch bản nghiên cứu: giả định cao độ cầu trong cùng hệ Hòn Dấu với mặt nước. Chưa phải cao độ đáy dầm được đo/kiểm định.",
+  "bridges": [
+    {
+      "id": "chau-doc",
+      "name": "Cầu Châu Đốc",
+      "source": "Khổ 75 × 11 m: https://angiang.gov.vn/vi/hop-long-cau-chau-doc-bat-qua-song-hau ; vị trí OSM way 1046740064. Cao độ và dự trữ là GIẢ LẬP.",
+      "datum": "Hon Dau mean sea level",
+      "chainageKm": 0.9330986183995692,
+      "latitude": 10.706250062535538,
+      "longitude": 105.14190960132048,
+      "deckLengthM": 20,
+      "spanWidthM": 75,
+      "soffitElevationM": 14,
+      "referenceWaterLevelM": 3,
+      "publishedClearanceM": 11,
+      "minimumAirGapM": 0.5,
+      "requiredLateralClearanceM": 2,
+      "stopBeforeM": 20,
+      "assumed": true,
+      "assumedFields": ["soffitElevationM", "referenceWaterLevelM", "datum", "deckLengthM", "minimumAirGapM", "requiredLateralClearanceM", "stopBeforeM", "navigationOpeningCenter"],
+      "assumptionNote": "GIẢ LẬP: H tham chiếu = 3,0 m; Z đáy dầm = 3,0 + 11,0 = 14,0 m. Vùng gầm cầu chiếu dọc tuyến 20 m; dự trữ trên đỉnh 0,5 m và ngang mỗi bên 2 m. Vị trí là giao trục cầu OSM với tuyến tham chiếu, chưa xác nhận tim khoang."
+    },
+    {
+      "id": "vam-cong",
+      "name": "Cầu Vàm Cống",
+      "source": "Thiết kế: https://tedi.vn/project/cau-vam-cong/ ; khoang giữa 110 m tham khảo Nội quy Cảng vụ Cần Thơ 2020, Phụ lục 4, chưa xác nhận hiệu lực hiện tại. Cao độ và dự trữ là GIẢ LẬP.",
+      "datum": "Hon Dau mean sea level",
+      "chainageKm": 66.58795282286383,
+      "latitude": 10.316734432482942,
+      "longitude": 105.50410262775603,
+      "deckLengthM": 35,
+      "spanWidthM": 110,
+      "soffitElevationM": 39.5,
+      "referenceWaterLevelM": 2,
+      "publishedClearanceM": 37.5,
+      "minimumAirGapM": 0.5,
+      "requiredLateralClearanceM": 2,
+      "stopBeforeM": 20,
+      "assumed": true,
+      "assumedFields": ["soffitElevationM", "referenceWaterLevelM", "datum", "deckLengthM", "spanWidthM", "minimumAirGapM", "requiredLateralClearanceM", "stopBeforeM", "navigationOpeningCenter"],
+      "assumptionNote": "GIẢ LẬP: H tham chiếu = 2,0 m; Z đáy dầm = 2,0 + 37,5 = 39,5 m. Vùng gầm cầu chiếu dọc tuyến 35 m. Chọn một khoang giữa rộng 110 m làm kịch bản, không dùng nhịp kết cấu 450 m làm khổ thông thuyền."
+    }
+  ],
+  "vesselHeights": {},
+  "defaultVesselHeight": {
+    "airDraftM": 5,
+    "source": "Chiều cao tàu và hàng giả lập cho kịch bản qua cầu"
+  }
+}

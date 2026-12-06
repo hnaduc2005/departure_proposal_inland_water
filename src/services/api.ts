@@ -1,3 +1,6 @@
+import type { BathymetryStatus, NearestBedPoint } from '../types/bathymetry';
+import type { BridgeCheck, JourneyVesselParameters } from '../types/simulation';
+
 export interface Station {
   id: string;
   code: string;
@@ -97,6 +100,7 @@ export interface SpatialForecast {
 }
 
 export interface JourneyCheck {
+  bridge_check?: BridgeCheck | null;
   assessment_level_m: number | null;
   assessment_bed_elevation_m: number | null;
   context_version: string | null;
@@ -131,6 +135,7 @@ export interface DecisionOption {
 }
 
 export interface DecisionRun {
+  comparison_departure_at?: string | null;
   forecast: ForecastRun | null;
   id: string;
   route_id: string;
@@ -145,7 +150,24 @@ export interface DecisionRun {
   error_message: string | null;
 }
 
+export interface SimulationDecisionRequest {
+  check_bridges?: boolean;
+  deadline_at?: string;
+  vessel_parameters?: JourneyVesselParameters;
+  route_id: string;
+  vessel_id: string;
+  forecast_run_id?: string;
+  context_version?: string;
+  required_ukc_m: number;
+  speed_step_kmh: number;
+  fill_bed_gaps: boolean;
+  search_start_at: string;
+  search_end_at: string;
+  step_minutes: number;
+}
+
 export interface Dashboard {
+  simulation_forecast_run: ForecastRun | null;
   generated_at: string;
   data_mode: string;
   stations: Station[];
@@ -282,9 +304,10 @@ export interface SystemSettings {
   updated_at: string;
 }
 
-export type ModelImportKind = 'LSTM' | 'GNN_LSTM';
+export type ModelImportKind = 'LSTM' | 'GNN_LSTM' | 'HYBRID';
 
 export interface ModelVersion {
+  forecast_scope: 'monitoring' | 'simulation';
   activation_allowed: boolean;
   activation_blocked_reason: string | null;
   simulation_compatible: boolean;
@@ -357,11 +380,17 @@ const json = (method: string, body: unknown): RequestInit => ({
 });
 
 export const api = {
+  bathymetry: () => request<BathymetryStatus>('/bathymetry'),
+  nearestBedPoint: (latitude: number, longitude: number, radiusM = 200) => {
+    const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), radius_m: String(radiusM) });
+    return request<NearestBedPoint>(`/bathymetry/nearest?${params}`);
+  },
   dashboard: () => request<Dashboard>('/dashboard'),
   readiness: readinessRequest,
   stations: () => request<Station[]>('/stations'),
   observations: (params = '') => request<Observation[]>(`/observations${params}`),
   latestForecast: (stationId?: string) => request<ForecastRun | null>(`/forecasts/latest${stationId ? `?station_id=${encodeURIComponent(stationId)}` : ''}`),
+  latestSimulationForecast: () => request<ForecastRun | null>('/forecasts/latest?scope=simulation'),
   latestSpatialForecast: (forecastRunId?: string) => request<SpatialForecast[]>(`/forecasts/spatial/latest${forecastRunId ? `?forecast_run_id=${encodeURIComponent(forecastRunId)}` : ''}`),
   models: () => request<ModelVersion[]>('/models'),
   vessels: () => request<Vessel[]>('/vessels'),
@@ -381,6 +410,7 @@ export const api = {
   pipelineStatus: () => request<PipelineStatus>('/pipeline/status'),
   recommend: (payload: { route_id: string; vessel_id: string; search_start_at: string; search_end_at: string; step_minutes: number; deadline_at?: string; forecast_run_id?: string; required_ukc_m?: number }) => request<DecisionRun>('/decisions/recommend', json('POST', payload)),
   latestDecision: () => request<DecisionRun | null>('/decisions/latest'),
+  compareSimulatedDepartures: (payload: SimulationDecisionRequest) => request<DecisionRun>('/decisions/simulation', json('POST', payload)),
   importModel: (file: File, name: string, kind: ModelImportKind, version: string) => {
     const params = new URLSearchParams({ name, kind, version });
     return request<ModelVersion>(`/models/import?${params}`, {

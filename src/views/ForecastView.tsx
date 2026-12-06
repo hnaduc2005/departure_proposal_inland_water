@@ -19,17 +19,18 @@ export const ForecastView: React.FC = () => {
     try {
       const [stationRows, forecastRun, modelRows] = await Promise.all([api.stations(), api.latestForecast(), api.models()]);
       const spatialRows = forecastRun ? await api.latestSpatialForecast(forecastRun.id) : [];
-      setStations(stationRows); setForecast(forecastRun); setSpatial(spatialRows); setModels(modelRows); setError('');
-      if (!stationRows.some((station) => station.id === stationId) && stationRows[0]) setStationId(stationRows[0].id);
+      const displayedStations = stationRows;
+      setStations(displayedStations); setForecast(forecastRun); setSpatial(spatialRows); setModels(modelRows); setError('');
+      if (!displayedStations.some((station) => station.id === stationId) && displayedStations[0]) setStationId(displayedStations[0].id);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không tải được dữ liệu dự báo'); }
   }, [stationId]);
 
   useEffect(() => { void load(); }, [load]);
 
   const temporalModel = models.find((model) => model.kind === 'TEMPORAL' && model.active);
-  const spatialModel = models.find((model) => model.kind === 'SPATIAL' && model.active);
-  const jointModel = models.find((model) => model.kind === 'SPATIOTEMPORAL' && model.active) ?? models.find((model) => model.kind === 'SPATIOTEMPORAL');
-  const activeModel = models.find((model) => model.kind === 'SPATIOTEMPORAL' && model.active) ?? temporalModel;
+  const spatialModel = models.find((model) => model.kind === 'SPATIOTEMPORAL' && model.active && model.engine !== 'lstm2_tidal_route_v1') ?? models.find((model) => model.kind === 'SPATIAL' && model.active);
+  const jointModel = models.find((model) => model.kind === 'SPATIOTEMPORAL' && model.engine !== 'lstm2_tidal_route_v1');
+  const activeModel = models.find((model) => model.kind === 'SPATIOTEMPORAL' && model.active && model.engine !== 'lstm2_tidal_route_v1') ?? temporalModel;
   const forecastModel = models.find((model) => model.id === forecast?.model_id);
   const selectedStation = stations.find((station) => station.id === stationId);
   const chartData = useMemo(() => {
@@ -47,6 +48,7 @@ export const ForecastView: React.FC = () => {
     <div className="page-container">
       <div className="page-header"><div><h2 className="page-title">Kết quả dự báo mực nước và ước lượng không gian</h2><p className="page-subtitle">Kết quả được sinh bởi pipeline backend từ dữ liệu quan trắc đã kiểm soát chất lượng</p></div><StatusBadge type={forecast?.status === 'completed' ? 'Normal' : 'Warning'} label={forecast?.status ?? 'Chưa có dự báo'} /></div>
       {error && <div className="card" style={{ color: '#B91C1C', borderColor: '#FCA5A5' }}>{error}</div>}
+      <div className="card">Quan trắc và dự báo chung cho đủ 5 trạm: Tân Châu, Châu Đốc, Vàm Nao, Mỹ Thuận, Cần Thơ. Đề xuất và mô phỏng hành trình dùng lượt dự báo 2 trạm riêng.</div>
 
       {forecast?.unavailable_reason && <div className="card" style={{ color: '#92400E' }}>{forecast.unavailable_reason}</div>}
       {forecast && <div className="card">Lượt dự báo: <strong>{forecast.id}</strong> · Hiệu lực dữ liệu: {formatDateTime(forecast.forecast_start_at)} – {formatDateTime(forecast.forecast_end_at)}</div>}
@@ -64,7 +66,7 @@ export const ForecastView: React.FC = () => {
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div className="section-heading"><div><h3 className="card-title" style={{ margin: 0 }}>Ước lượng tại vị trí không có trạm</h3><span style={{ fontSize: '.8rem', color: 'var(--text-secondary)' }}>{spatialModel?.name ?? 'Chưa có mô hình không gian'} · {spatialModel?.engine ?? '—'}</span></div><button className="btn-secondary" onClick={() => setModal('GNN_LSTM')}><Upload size={16} /> Import GNN–LSTM</button></div>
         {jointModel && <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', padding: 12, fontSize: '.82rem' }}>Artifact kết hợp <strong>{jointModel.name}</strong> đã được đăng ký dưới loại SPATIOTEMPORAL. {jointModel.active ? 'Model đang được chọn cho pipeline; kết quả chỉ xuất hiện khi đủ dữ liệu đầu vào hợp lệ.' : 'Runtime đã sẵn sàng; kích hoạt model trong Model Registry để dùng cho pipeline.'}</div>}
-        <div className="grid-4">{spatialAtFirstStep.map((node) => <div key={node.node_key} style={{ background: '#F8FAFC', border: '1px solid var(--border-color)', padding: 14, borderRadius: 'var(--radius-sm)' }}><small>VỊ TRÍ ƯỚC LƯỢNG</small><div style={{ fontWeight: 700, margin: '6px 0' }}>{node.node_name}</div><div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0284C7' }}>{node.estimated_level_m.toFixed(2)} m</div><div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>Tin cậy {(node.confidence_score * 100).toFixed(0)}% · {formatTime(node.target_at)}</div></div>)}</div>
+        <div className="grid-4">{spatialAtFirstStep.map((node) => <div key={node.node_key} style={{ background: '#F8FAFC', border: '1px solid var(--border-color)', padding: 14, borderRadius: 'var(--radius-sm)' }}><small>VỊ TRÍ ƯỚC LƯỢNG</small><div style={{ fontWeight: 700, margin: '6px 0' }}>{node.node_name}</div><div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0284C7' }}>{node.estimated_level_m.toFixed(2)} m</div><div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{node.method.startsWith('lstm2_') ? 'Chưa kiểm chứng sai số giữa tuyến' : `Tin cậy ${(node.confidence_score * 100).toFixed(0)}%`} · {formatTime(node.target_at)}</div></div>)}</div>
         {!spatialAtFirstStep.length && <div className="empty-state">Chưa có kết quả không gian; kết quả sẽ xuất hiện sau một pipeline dự báo thành công.</div>}
       </div>
       <ModelImportModal modelType={modal ?? 'LSTM'} isOpen={modal !== null} onClose={() => setModal(null)} onImported={() => void load()} />

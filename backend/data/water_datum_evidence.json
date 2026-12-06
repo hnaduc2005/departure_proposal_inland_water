@@ -1,0 +1,133 @@
+{
+  "checked_at_utc": "2026-11-19T19:30:19.075109+00:00",
+  "target_datum": "Hon Dau mean sea level",
+  "formula": "water_level_hon_dau_m = water_level_native_m + offset_to_hon_dau_m",
+  "verification_level": "documentary_reference_and_empirical_corroboration_not_benchmark_certification",
+  "stations": [
+    {
+      "internal_id": "tc",
+      "station_code": "TAN_CHAU",
+      "mrc_station_code": "019803",
+      "series_id": "c27f981e158745a292dbdb5217f41921",
+      "series_identifier": "Water Level.Telemetry@VN_019803_[Tan Chau]",
+      "unit": "m",
+      "utc_offset_hours": 7,
+      "metadata_zero_gauge_m_msl": 0.0,
+      "offset_to_hon_dau_m": 0.0,
+      "target_datum": "Hon Dau mean sea level",
+      "status": "REFERENCE_SUPPORTED_IDENTITY",
+      "basis": "MRC station meanSeaLevel=0 plus Vietnamese Hondau convention in MRC PMFM; research reference, not a sensor benchmark history",
+      "validity": "Public metadata snapshot; no complete benchmark/sensor-change log for 2018-2026",
+      "metadata_url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/019803"
+    },
+    {
+      "internal_id": "cd",
+      "station_code": "CHAU_DOC",
+      "mrc_station_code": "039801",
+      "series_id": "b9ac7c5068b54fa6b5ad5b59383467a6",
+      "series_identifier": "Water Level.Telemetry@VN_039801_[Chau Doc]",
+      "unit": "m",
+      "utc_offset_hours": 7,
+      "metadata_zero_gauge_m_msl": 0.0,
+      "offset_to_hon_dau_m": 0.0,
+      "target_datum": "Hon Dau mean sea level",
+      "status": "REFERENCE_SUPPORTED_IDENTITY",
+      "basis": "MRC station meanSeaLevel=0 plus Vietnamese Hondau convention in MRC PMFM; research reference, not a sensor benchmark history",
+      "validity": "Public metadata snapshot; no complete benchmark/sensor-change log for 2018-2026",
+      "metadata_url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/039801"
+    },
+    {
+      "internal_id": "vn",
+      "station_code": "VAM_NAO",
+      "mrc_station_code": "980601",
+      "series_id": "c050e7a2cc244f778ed036b272b8a34a",
+      "series_identifier": "Water Level.Telemetry@VN_980601_[Vam Nao]",
+      "unit": "m",
+      "utc_offset_hours": 7,
+      "metadata_zero_gauge_m_msl": null,
+      "offset_to_hon_dau_m": null,
+      "target_datum": null,
+      "status": "UNVERIFIED_MISSING_ZERO_GAUGE",
+      "basis": "MRC current station response omits meanSeaLevel; inventory has no vertical datum. Missing is not zero.",
+      "validity": "Public metadata snapshot; no complete benchmark/sensor-change log for 2018-2026",
+      "metadata_url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/980601"
+    },
+    {
+      "internal_id": "mt",
+      "station_code": "MY_THUAN",
+      "mrc_station_code": "019804",
+      "series_id": "198f5577f90641f0b885b76070d5fc00",
+      "series_identifier": "Water Level.Telemetry@VN_019804_[My Thuan]",
+      "unit": "m",
+      "utc_offset_hours": 7,
+      "metadata_zero_gauge_m_msl": 0.0,
+      "offset_to_hon_dau_m": 0.0,
+      "target_datum": "Hon Dau mean sea level",
+      "status": "REFERENCE_SUPPORTED_IDENTITY",
+      "basis": "MRC station meanSeaLevel=0 plus Vietnamese Hondau convention in MRC PMFM; research reference, not a sensor benchmark history",
+      "validity": "Public metadata snapshot; no complete benchmark/sensor-change log for 2018-2026",
+      "metadata_url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/019804"
+    },
+    {
+      "internal_id": "ct",
+      "station_code": "CAN_THO",
+      "mrc_station_code": "039803",
+      "series_id": "5c74b82aeece4e8194f06dc61199b9a5",
+      "series_identifier": "Water Level.Telemetry@VN_039803_[Can Tho]",
+      "unit": "m",
+      "utc_offset_hours": 7,
+      "metadata_zero_gauge_m_msl": 0.0,
+      "offset_to_hon_dau_m": 0.0,
+      "target_datum": "Hon Dau mean sea level",
+      "status": "REFERENCE_SUPPORTED_IDENTITY",
+      "basis": "MRC station meanSeaLevel=0 plus Vietnamese Hondau convention in MRC PMFM; research reference, not a sensor benchmark history",
+      "validity": "Public metadata snapshot; no complete benchmark/sensor-change log for 2018-2026",
+      "metadata_url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/039803"
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://pmfm.mrcmekong.org/about-pmfm/hydrological-stations/",
+      "file": "raw/mrc_pmfm_stations.html",
+      "sha256": "f3c1ba1e77094a71934d41c6353d5ea347bf017056f20f5e1d4ce5422f213673"
+    },
+    {
+      "url": "https://timeseries.api.mrcmekong.org/api/v1/ts/inventory/timeSeriesList",
+      "file": "raw/mrc_timeseries_inventory.json",
+      "sha256": "1ec44bfd61e70a3e79f74fefa88287a70da1ed6ec483d5233d4895a24371cae8"
+    },
+    {
+      "url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/019803",
+      "file": "raw/mrc_station_019803.json",
+      "sha256": "73434b0eba3369b1d9788214c845a51a49fecfc1ffd3003dffd34af5fe1107a9"
+    },
+    {
+      "url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/039801",
+      "file": "raw/mrc_station_039801.json",
+      "sha256": "10750c5643df3c1bfd903f34c2d8e810b941da416cc04b373b1defbbabcc9e8b"
+    },
+    {
+      "url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/980601",
+      "file": "raw/mrc_station_980601.json",
+      "sha256": "2f8dac39bee124f92fe8570760b6dfdf1376109088dfa38b1e60fe5503b6664d"
+    },
+    {
+      "url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/019804",
+      "file": "raw/mrc_station_019804.json",
+      "sha256": "e869fc1dbe4d769af0d335b7b2342a28a96f86ebaebe81d39c30ca20c44b5331"
+    },
+    {
+      "url": "https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/039803",
+      "file": "raw/mrc_station_039803.json",
+      "sha256": "a4b411cfb0453154219a49eb25e89493cd8a33c87b0072686fec0ab8278c769b"
+    }
+  ],
+  "five_station_alignment_complete": false,
+  "historical_epoch_log_available": false,
+  "hull_reference_paper": {
+    "doi": "https://doi.org/10.1088/1748-9326/ac06fc",
+    "section": "2.2 Contemporary bathymetric survey",
+    "role": "Hourly Vietnamese agency gauge records used to reference 2018 soundings to Hon Dau"
+  },
+  "ha_tien_offset_applied": false
+}

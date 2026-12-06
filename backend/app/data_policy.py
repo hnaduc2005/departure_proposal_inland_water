@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from .config import config
 from .models import ModelVersion
 
-CORE_ENGINES = ("builtin_seasonal_trend", "keras_lstm_numpy", "builtin_idw", "route_gnn_v2")
+CORE_ENGINES = ("builtin_seasonal_trend", "keras_lstm_numpy", "builtin_idw", "route_gnn_v2", "lstm2_tidal_route_v1")
 POLICY_REASON = (
     "Mô hình này dùng đầu vào ngoại lai đã loại khỏi luồng chạy. "
     "Giữ artifact để đối chiếu; cần huấn luyện lại với bộ đầu vào mới trước khi sử dụng."
@@ -23,12 +23,8 @@ def enforce_core_model_policy(db: Session) -> None:
     for model in models:
         if not core_model_allowed(model.engine):
             model.active = False
-    temporal = [m for m in models if m.kind == "TEMPORAL" and m.engine in CORE_ENGINES
-                and m.status == "operational"]
-    if temporal and not any(m.active for m in temporal):
-        # Prefer an already validated water-level LSTM over the baseline.
-        temporal.sort(key=lambda m: (m.engine == "keras_lstm_numpy", m.created_at), reverse=True)
-        temporal[0].active = True
+    # Model selection is explicit. Never resurrect an inactive legacy model
+    # when a joint engine is selected, or silently recover from its failure.
     db.flush()
 
 

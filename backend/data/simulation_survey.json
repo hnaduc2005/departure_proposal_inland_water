@@ -1,0 +1,32 @@
+{
+  "enabled": true,
+  "route_id": "r1",
+  "geometry_file": "survey_routes/r1.json",
+  "sample_step_m": 250,
+  "node_step_m": 5000,
+  "search_radius_m": 200,
+  "bed_matching": "VESSEL_CORRIDOR_TIN",
+  "corridor_step_m": 50,
+  "water_alignment": {
+    "verified": true,
+    "target_datum": "Hon Dau mean sea level",
+    "stations": {
+      "tc": {
+        "offset_to_bed_datum_m": 0.0,
+        "evidence": "MRC PMFM explicitly lists Tan Chau zero gauge 0 m, Hondau for Viet Nam: https://pmfm.mrcmekong.org/about-pmfm/hydrological-stations/ ; current API https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/019803 meanSeaLevel=0, checked 2026-11-20 UTC+7. Documentary research reference; sensor epoch history not certified. See water_datum_evidence.json."
+      },
+      "cd": {
+        "offset_to_bed_datum_m": 0.0,
+        "evidence": "MRC PMFM explicitly lists Chau Doc zero gauge 0 m, Hondau for Viet Nam: https://pmfm.mrcmekong.org/about-pmfm/hydrological-stations/ ; current API https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/039801 meanSeaLevel=0, checked 2026-11-20 UTC+7. Documentary research reference; sensor epoch history not certified. See water_datum_evidence.json."
+      },
+      "mt": {
+        "offset_to_bed_datum_m": 0.0,
+        "evidence": "Current MRC API https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/019804 meanSeaLevel=0, checked 2026-11-20 UTC+7; Vietnamese Hondau convention in MRC PMFM, corroborated by Hull 2018 stage records and Vasilopoulos et al. 2021 section 2.2, DOI 10.1088/1748-9326/ac06fc. Documentary research reference; sensor epoch history not certified. See water_datum_evidence.json."
+      },
+      "ct": {
+        "offset_to_bed_datum_m": 0.0,
+        "evidence": "Current MRC API https://api.mrcmekong.org/api/v1/time-series/telemetry/recent/station/039803 meanSeaLevel=0, checked 2026-11-20 UTC+7; Vietnamese Hondau convention in MRC PMFM. Hull 2018 comparison: 4738 pairs, median Hull minus API -0.012 m, RMSE 0.0587 m. Vasilopoulos et al. 2021 DOI 10.1088/1748-9326/ac06fc. Documentary research reference; sensor epoch history not certified. See water_datum_evidence.json."
+      }
+    }
+  }
+}

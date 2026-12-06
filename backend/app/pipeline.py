@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from .database import SessionLocal
 from .forecasting import create_forecast_run, ensure_utc, evaluate_due_forecasts
 from .gnn_artifact import ENGINE_NAME as GNN_ENGINE_NAME, MODEL_KIND as GNN_MODEL_KIND
+from .forecast_scopes import monitoring_model, simulation_model
 from .models import ModelVersion, PipelineLease, PipelineRun, utc_now
 from .providers import ingest_enabled_providers
 from .supplemental import maybe_refresh_supplemental
@@ -105,6 +106,7 @@ def run_pipeline(
     try:
         db.add(run)
         db.commit()
+        # Monitoring always ingests every enabled gauge, independently of the route model.
         received, inserted, rejected, provider_errors = ingest_enabled_providers(db, run)
         run.observations_received = received
         run.observations_inserted = inserted
@@ -124,20 +126,35 @@ def run_pipeline(
         if joint_model_active:
             maybe_refresh_supplemental()
 
-        run.forecasts_evaluated = evaluate_due_forecasts(db)
-        forecast = create_forecast_run(db)
-        run.forecast_run_id = forecast.id
-        run.forecasts_created = 1 if forecast.status in {"completed", "partial"} else 0
-        run.status = (
-            "completed"
-            if forecast.status == "completed" and not provider_errors
-            else "partial"
-            if forecast.status in {"completed", "partial"}
-            else "skipped"
-        )
+        evaluated_count = evaluate_due_forecasts(db)
         messages = [*provider_errors]
-        if forecast.error_message:
-            messages.append(forecast.error_message)
+        forecasts = []
+        seen_models = set()
+        monitoring_run_id = None
+        origin = utc_now()
+        for scope, model in (("monitoring", monitoring_model(db)), ("simulation", simulation_model(db))):
+            if model is None:
+                messages.append(f"{scope}: no operational model selected")
+                continue
+            if model.id in seen_models:
+                continue
+            seen_models.add(model.id)
+            try:
+                forecast = create_forecast_run(db, generated_at=origin, model=model)
+                forecasts.append(forecast)
+                if scope == "monitoring":
+                    monitoring_run_id = forecast.id
+                if forecast.error_message:
+                    messages.append(f"{scope}: {forecast.error_message}")
+            except Exception as exc:
+                db.rollback()
+                messages.append(f"{scope}: {exc}")
+        run.forecast_run_id = monitoring_run_id
+        run.observations_received, run.observations_inserted, run.observations_rejected = received, inserted, rejected
+        run.forecasts_evaluated = evaluated_count
+        run.forecasts_created = sum(f.status in {"completed", "partial"} for f in forecasts)
+        run.status = ("completed" if forecasts and all(f.status == "completed" for f in forecasts) and not messages
+                      else "partial" if run.forecasts_created else "skipped")
         run.error_message = "; ".join(messages) or None
         run.finished_at = utc_now()
         db.commit()

@@ -63,7 +63,39 @@ def session_factory():
         engine.dispose()
 
 
+@pytest.mark.parametrize("station_ids, expected", [
+    ({"cd", "ct"}, {"cd", "ct", None}),
+    (None, {"tc", "cd", "vn", "mt", "ct", None}),
+])
+def test_two_station_ingestion_skips_unneeded_fixed_station_providers(session_factory, monkeypatch, station_ids, expected):
+    from types import SimpleNamespace
+    from backend.app.models import PipelineRun
+    from backend.app.providers import ingest_enabled_providers
+
+    called = set()
+
+    def fetch(provider, _stations, **_kwargs):
+        called.add(provider.fixed_station_id)
+        if station_ids is not None and provider.fixed_station_id == "vn":
+            raise ValueError("Vam Nao is stale and must not be requested by the two-station pipeline")
+        return SimpleNamespace(received=0, latest_observed_at=utc_now(), valid=[], rejected=[])
+
+    monkeypatch.setattr("backend.app.providers.fetch_provider", fetch)
+    with session_factory() as db:
+        for provider in db.scalars(select(ProviderConfig)):
+            provider.enabled = True
+        db.add(ProviderConfig(id="generic-test", name="Generic connector", url="https://example.org/water", enabled=True))
+        run = PipelineRun(id="two-station-ingest", trigger="pytest", started_at=utc_now(), status="running")
+        db.add(run)
+        db.commit()
+        received, inserted, rejected, errors = ingest_enabled_providers(db, run, station_ids=station_ids)
+        assert (received, inserted, rejected, errors) == (0, 0, 0, [])
+        assert called == expected
+
+
 def test_pipeline_forecast_and_shared_assumed_route_decision(session_factory, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setattr("backend.app.survey_route.SURVEY_CONFIG", Path("__unconfigured_test_survey__.json"))
     monkeypatch.setattr(pipeline_module, "SessionLocal", session_factory)
     now = floor_to_step(utc_now())
     with session_factory() as db:

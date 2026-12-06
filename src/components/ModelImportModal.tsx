@@ -17,16 +17,16 @@ export const ModelImportModal: React.FC<ModelImportModalProps> = ({ modelType, i
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const isJointModel = modelType === 'GNN_LSTM';
-  const modelLabel = isJointModel ? 'GNN–LSTM' : 'LSTM';
+  const modelLabel = modelType === 'HYBRID' ? 'LSTM hai trạm + nội suy' : isJointModel ? 'GNN–LSTM' : 'LSTM';
 
   useEffect(() => {
     if (isOpen) {
-      setName(isJointModel ? 'GNN–LSTM model' : 'LSTM model');
+      setName(modelType === 'HYBRID' ? 'LSTM hai trạm + nội suy triều' : isJointModel ? 'GNN–LSTM model' : 'LSTM model');
       setSelectedFile(null);
       setImported(null);
       setError('');
     }
-  }, [isOpen, isJointModel]);
+  }, [isOpen, isJointModel, modelType]);
 
   if (!isOpen) return null;
 
@@ -54,7 +54,9 @@ export const ModelImportModal: React.FC<ModelImportModalProps> = ({ modelType, i
         </div>
 
         <p style={{ margin: 0, fontSize: '.85rem', color: 'var(--text-secondary)' }}>
-          {isJointModel
+          {modelType === 'HYBRID'
+            ? 'Tải gói LSTM hai trạm kết hợp nội suy đã đóng gói: trọng số, scaler, hệ số triều, hình học tuyến và bằng chứng mốc cao độ.'
+            : isJointModel
             ? 'Tải lên một ZIP duy nhất do notebook huấn luyện GNN–LSTM xuất ra. Gói phải chứa trọng số LSTM temporal encoder, GNN, Forecast Head, graph, scaler và metadata tương ứng.'
             : 'Tải lên gói ZIP LSTM. Backend sẽ kiểm tra cấu trúc, tensor đầu vào/đầu ra và trọng số trước khi đăng ký.'}
         </p>
@@ -69,10 +71,10 @@ export const ModelImportModal: React.FC<ModelImportModalProps> = ({ modelType, i
                   : 'Đã đăng ký artifact; chưa có bộ kiểm định chuyên dụng'}
               </div>
             </div>
-            {isJointModel && (
+            {(isJointModel || modelType === 'HYBRID') && (
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: 12, color: '#15803D', background: '#F0FDF4', fontSize: '.82rem' }}>
                 <CheckCircle2 size={17} style={{ flex: '0 0 auto', marginTop: 1 }} />
-                <span>Runtime GNN–LSTM realtime đã sẵn sàng. Đóng hộp thoại và chọn “Kích hoạt mô hình” trong Model Registry.</span>
+                <span>Bộ chạy đã sẵn sàng. Đóng hộp thoại và chọn “Dùng mô hình này” trong Quản lý mô hình.</span>
               </div>
             )}
           </div>

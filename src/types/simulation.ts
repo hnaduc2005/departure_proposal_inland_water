@@ -7,6 +7,29 @@ export interface Position3D {
   z: number;
 }
 
+export type BathymetrySource = 'MOCK' | 'ASSUMED' | 'SURVEY_POINTS';
+
+export interface SurveyIntegration {
+  bedMatchingMethod?: 'RADIUS_MAX' | 'VESSEL_CORRIDOR_TIN';
+  footprintWidthM?: number | null;
+  available: boolean;
+  issue: string | null;
+  datumAligned: boolean;
+  datumReferenceStationCount?: number;
+  datumRequiredStationCount?: number;
+  unverifiedDatumStations?: string[];
+  assessmentEligible: boolean;
+  coveragePercent: number;
+  sampleCount: number;
+  supportedSampleCount: number;
+  geometrySource?: string;
+  geometrySourceUrl?: string;
+  surveyYear?: number;
+  sourceUrl?: string;
+  license?: string;
+  datum?: string;
+}
+
 export interface SimulationNodeDefinition {
   id: string;
   routeId: string;
@@ -17,10 +40,10 @@ export interface SimulationNodeDefinition {
   longitude: number;
   distanceFromStartKm: number;
   position3D: Position3D;
-  channelBedElevationM: number;
+  channelBedElevationM: number | null;
   riverWidthScene: number;
   baseWaterLevelM: number;
-  bathymetrySource: 'MOCK' | 'ASSUMED';
+  bathymetrySource: BathymetrySource;
 }
 
 export interface SimulationSegmentDefinition {
@@ -35,9 +58,12 @@ export interface SimulationSegmentDefinition {
   minSpeedKmh: number;
   maxSpeedKmh: number;
   defaultSpeedKmh: number;
-  channelBedElevationM: number;
-  classification: 'DEEP' | 'MEDIUM' | 'SHALLOW' | 'BOTTLENECK';
-  bathymetrySource: 'MOCK' | 'ASSUMED';
+  channelBedElevationM: number | null;
+  classification: 'DEEP' | 'MEDIUM' | 'SHALLOW' | 'BOTTLENECK' | 'UNKNOWN';
+  bathymetrySource: BathymetrySource;
+  coveragePercent?: number;
+  assessmentEligible?: boolean;
+  bathymetryIssue?: string | null;
 }
 
 export interface SpeedCandidateEvaluation {
@@ -94,13 +120,17 @@ export interface SimulationRoute {
   origin: string;
   destination: string;
   totalLengthKm: number;
-  bathymetrySource: 'MOCK' | 'ASSUMED';
+  bathymetrySource: BathymetrySource;
+  surveyIntegration?: SurveyIntegration;
+  geometryChainageKm?: number[];
   geometry: [number, number][];
   nodes: SimulationNodeDefinition[];
   segments: SimulationSegmentDefinition[];
 }
 
 export interface SimulationVessel {
+  airDraftAssumed?: boolean;
+  airDraftM?: number | null;
   id: string;
   name: string;
   type: string;
@@ -147,6 +177,7 @@ export interface ForecastValue {
 }
 
 export interface EvaluatedSimulationNode {
+  bathymetrySource?: BathymetrySource;
   nodeId: string;
   sequence: number;
   name: string;
@@ -173,12 +204,23 @@ export interface EvaluatedSimulationNode {
 }
 
 export interface SimulationConfiguration {
+  fillBedGaps?: boolean;
+  checkBridges?: boolean;
   requiredUKC: number;
   speedStep: number;
   simulationMode: 'LIVE' | 'HISTORICAL' | 'AUTO';
 }
 
+export interface JourneyVesselParameters {
+  lengthM: number;
+  widthM: number;
+  draftM: number;
+  speedKmh: number;
+  airDraftM?: number | null;
+}
+
 export interface SimulationDefaults {
+  vesselParameters?: JourneyVesselParameters;
   routeId: string;
   vesselId: string;
   departureTime: string;
@@ -199,6 +241,8 @@ export interface SimulationConfig {
 }
 
 export interface SimulationRunRequest {
+  vesselParameters?: JourneyVesselParameters;
+  pinForecast?: boolean;
   contextVersion?: string;
   routeId: string;
   vesselId: string;
@@ -245,21 +289,120 @@ export interface SimulationSummary {
   overallStatus: JourneyOverallStatus;
 }
 
+export type WaterSample = [predicted: number | null, lower: number | null, upper: number | null];
+
+export interface PlaybackHydrology {
+  stationDatum?: string;
+  nodeDatum?: string;
+  timestamps: string[];
+  nodes: Record<string, WaterSample[]>;
+  stations: Record<string, WaterSample[]>;
+}
+
+export interface SurveySection {
+  chainageKm: number;
+  points: [offsetM: number, elevationM: number][];
+}
+
+export interface NavigationBridge {
+  referenceWaterLevelM?: number | null;
+  id: string;
+  name: string;
+  source: string;
+  datum: string;
+  chainageKm: number;
+  deckLengthM: number;
+  spanWidthM: number;
+  soffitElevationM: number;
+  minimumAirGapM: number | null;
+  assumed?: boolean;
+  assumptionNote?: string | null;
+  requiredLateralClearanceM?: number;
+}
+
+export interface BridgeCheck {
+  airDraftM?: number | null;
+  airDraftAssumed?: boolean;
+  bridgeId: string;
+  name: string;
+  chainageKm: number;
+  stopChainageKm: number;
+  stopElapsedMinutes: number;
+  entryTime: string;
+  arrivalTime: string;
+  exitTime: string;
+  status: SimulationCondition;
+  assumed: boolean;
+  assumptionNote?: string | null;
+  assessmentWaterLevelM?: number | null;
+  requiredAirGapM?: number | null;
+  airGapM?: number | null;
+  verticalMarginM?: number | null;
+  lateralMarginM?: number | null;
+  minimumSafetyMarginM: number | null;
+  reason: string;
+}
+
+export interface LongitudinalProfile {
+  reconstructedBed?: ReconstructedBed | null;
+  waterDatum: string;
+  waterDatumSource: string;
+  bed: { datum: string; source: string; sections: SurveySection[] } | null;
+  sampledBed?: {
+    matchingMethod?: 'RADIUS_MAX' | 'VESSEL_CORRIDOR_TIN';
+    vesselWidthM?: number | null;
+    vesselLengthM?: number;
+    datum: string; source: string; sourceUrl: string; surveyYear: number; radiusM: number; stepM: number;
+    samples: { chainageKm: number; elevationM: number | null; shallowestElevationM: number | null;
+      nearestDistanceM: number; supportCount: number; recordId: number | null;
+      cellStartKm?: number; cellEndKm?: number }[];
+  };
+  bridges: NavigationBridge[];
+  vesselHeight: { airDraftM: number; source: string } | null;
+}
+
+export interface ReconstructedBed {
+  datum: string;
+  source: string;
+  sourceUrl: string;
+  surveyYear: number;
+  method: 'BOUNDED_LINEAR_TIN';
+  usedInAssessment: false;
+  alongStepM: number;
+  lateralStepM: number;
+  supportRadiusM: number;
+  maximumTriangleEdgeM: number;
+  offsetsM: number[];
+  sourcePointCount: number;
+  displayedSourcePoints: [chainageKm: number, offsetM: number, elevationM: number, recordId: number][];
+  supportedCellCount: number;
+  totalCellCount: number;
+  coveragePercent: number;
+  sections: { chainageKm: number; elevationsM: (number | null)[] }[];
+  notice: string;
+}
+
 export interface DataQuality {
   forecast: 'MODEL' | 'UNAVAILABLE';
-  bathymetry: 'ASSUMED';
+  bathymetry: BathymetrySource;
   vessel: string;
   squat: 'ASSUMED_FORMULA';
   ukcRule: 'LOWER_BOUND_SCENARIO';
 }
 
 export interface SimulationResult {
+  bridgeChecks?: BridgeCheck[];
+  vesselParameters?: JourneyVesselParameters;
+  contextVersion?: string;
   id: string;
   simulationId: string;
   model: string;
   dataMode: 'MOCK' | 'LIVE_WITH_ASSUMPTIONS' | 'HISTORICAL_WITH_ASSUMPTIONS';
   dataNotice: string;
   forecastIssue?: string | null;
+  playbackHydrology?: PlaybackHydrology | null;
+  longitudinalProfile?: LongitudinalProfile | null;
+  longitudinalProfileIssue?: string | null;
   route: SimulationRoute;
   vessel: SimulationVessel;
   forecastRun: ForecastRun;

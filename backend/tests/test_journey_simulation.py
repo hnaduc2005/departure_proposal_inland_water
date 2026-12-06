@@ -98,6 +98,10 @@ def test_fail_case_does_not_force_safe_status() -> None:
     assert result["summary"]["restrictedCount"] > 0
     assert result["summary"]["overallStatus"] == "RESTRICTED"
     assert any("Không tìm được tốc độ khả thi" in item["message"] for item in result["warnings"])
+    for segment in result["segments"]:
+        if segment["ukcM"] is not None and segment["ukcM"] < segment["requiredUKCM"]:
+            assert f"UKC đánh giá cả đoạn {segment['ukcM']:.3f} m" in segment["reason"]
+            assert f"squat {segment['squatM']:.3f} m" in segment["reason"]
 
 
 def test_journey_api_routes_are_registered() -> None:

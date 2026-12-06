@@ -93,6 +93,18 @@ def _speed_candidates(
     return values
 
 
+def _clearance_input_issue(location, bed, level, assessment_level, draft):
+    if bed is None or location.get("assessmentEligible") is False:
+        return location.get("bathymetryIssue") or "Thiếu cao độ đáy để tính UKC."
+    if draft is None:
+        return "Thiếu mớn nước của tàu để tính UKC."
+    if level is None:
+        return "Thiếu mực nước dự báo tại thời điểm đi qua."
+    if assessment_level is None:
+        return "Thiếu cận dưới mực nước dự báo trong thời gian đi qua."
+    return None
+
+
 def _evaluate_candidate(
     *,
     segment: dict[str, Any],
@@ -127,7 +139,8 @@ def _evaluate_candidate(
         assessment_level = min(sampled) if all(value is not None for value in sampled) else None
     draft = get_draft(vessel, segment)
     bed = segment.get("channelBedElevationM")
-    if water_level is None or assessment_level is None or draft is None or bed is None:
+    issue = _clearance_input_issue(segment, bed, water_level, assessment_level, draft)
+    if issue:
         return {
             "speedKmh": speed_kmh,
             "travelTimeMinutes": round(travel_minutes, 2),
@@ -142,6 +155,7 @@ def _evaluate_candidate(
             "requiredUKCM": required_ukc,
             "passes": False,
             "status": "INSUFFICIENT_DATA",
+            "reason": issue,
         }
     available_depth = calculate_available_depth(float(assessment_level), float(bed))
     squat = calculate_squat(
@@ -157,6 +171,11 @@ def _evaluate_candidate(
     )
     threshold = segment.get("minimumWaterLevelM")
     passes = ukc is not None and ukc >= required_ukc and (threshold is None or assessment_level >= threshold)
+    reason = None
+    if available_depth <= 0:
+        reason = "Cận dưới mực nước nằm dưới cao độ đáy của đoạn."
+    elif squat is None:
+        reason = "Thiếu chiều rộng tàu để tính độ lún khi chạy."
     return {
         "speedKmh": speed_kmh,
         "travelTimeMinutes": round(travel_minutes, 2),
@@ -171,7 +190,7 @@ def _evaluate_candidate(
         "requiredUKCM": required_ukc,
         "passes": passes,
         "status": "RESTRICTED" if available_depth <= 0 else "INSUFFICIENT_DATA" if ukc is None else "SAFE" if passes else "RESTRICTED",
-        "reason": "Cận dưới mực nước nằm dưới cao độ đáy giả định của đoạn; không thể đi qua." if available_depth <= 0 else None,
+        "reason": reason,
     }
 
 
@@ -217,6 +236,7 @@ def find_recommended_speed(
         initial["passes"] = False
         initial["status"] = "INSUFFICIENT_DATA"
         initial["ukcM"] = None
+        initial["reason"] = initial["reason"] or "Giới hạn tốc độ của tàu và đoạn luồng không giao nhau."
         return initial, initial, [initial]
     feasible = next((item for item in evaluations if item["passes"]), None)
     if feasible is not None:
@@ -246,14 +266,17 @@ def recalculate_downstream(
     first_reading = raw_first if isinstance(raw_first, dict) else {"predicted": raw_first, "lower": raw_first, "upper": raw_first}
     first_level = first_reading["predicted"]
     first_assessment = first_reading["lower"]
+    first_bed = first_node.get("assessmentBedElevationM", first_node.get("channelBedElevationM"))
+    first_draft = get_draft(vessel, first_node)
+    first_issue = _clearance_input_issue(first_node, first_bed, first_level, first_assessment, first_draft)
     first_depth = (
-        calculate_available_depth(first_assessment, float(first_node["channelBedElevationM"]))
-        if first_assessment is not None
+        calculate_available_depth(first_assessment, float(first_bed))
+        if first_assessment is not None and first_bed is not None and first_node.get("assessmentEligible") is not False
         else None
     )
     first_ukc = (
-        round(first_depth - float(vessel["draftM"]), 4)
-        if first_depth is not None and vessel.get("draftM") is not None
+        round(first_depth - first_draft, 4)
+        if first_depth is not None and first_draft is not None
         else None
     )
     first_required_ukc = max(required_ukc, first_node.get("minimumClearanceM") or 0)
@@ -273,7 +296,7 @@ def recalculate_downstream(
             "distanceFromStartKm": first_node["distanceFromStartKm"],
             "waterLevelM": round(first_level, 3) if first_level is not None else None,
             "lowerWaterLevelM": first_reading["lower"], "upperWaterLevelM": first_reading["upper"],
-            "assessmentWaterLevelM": first_assessment, "assessmentBedElevationM": first_node["channelBedElevationM"],
+            "assessmentWaterLevelM": first_assessment, "assessmentBedElevationM": first_bed,
             "channelBedElevationM": first_node["channelBedElevationM"],
             "availableDepthM": round(first_depth, 3) if first_depth is not None else None,
             "vesselDraftM": vessel.get("draftM"),
@@ -282,7 +305,7 @@ def recalculate_downstream(
             "requiredUKCM": first_required_ukc,
             "minimumWaterLevelM": first_node.get("minimumWaterLevelM"),
             "status": first_status,
-            "reason": "Điểm khởi hành của kịch bản mô phỏng.",
+            "reason": first_issue or "Điểm khởi hành của kịch bản mô phỏng.",
             "dataMode": "MOCK",
         }
     )
@@ -313,8 +336,13 @@ def recalculate_downstream(
         )
         if status == "RESTRICTED":
             reason = selected.get("reason") or f"Không tìm được tốc độ khả thi trong giới hạn cấu hình cho {segment['name']}."
+            if selected["ukcM"] is not None and selected["ukcM"] < selected["requiredUKCM"]:
+                reason += (f" UKC đánh giá cả đoạn {selected['ukcM']:.3f} m < yêu cầu {selected['requiredUKCM']:.3f} m"
+                           f" (cận dưới mực nước {selected['assessmentWaterLevelM']:.3f} m;"
+                           f" đáy cao nhất {segment['channelBedElevationM']:.3f} m;"
+                           f" mớn nước {selected['draftM']:.3f} m; squat {selected['squatM']:.3f} m).")
         elif status == "INSUFFICIENT_DATA":
-            reason = "Thiếu dự báo/cận dưới trong thời gian đi qua, cao độ đáy hoặc chiều rộng/mớn nước tàu."
+            reason = selected["reason"]
         elif adjusted:
             reason = "Giảm tốc để đáp ứng UKC theo kịch bản mô phỏng."
         elif status == "WARNING":
@@ -440,12 +468,12 @@ def build_warnings(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def build_simulation_summary(
-    *, route: dict[str, Any], departure: datetime, segments: list[dict[str, Any]], nodes: list[dict[str, Any]]
+    *, route: dict[str, Any], departure: datetime, segments: list[dict[str, Any]], nodes: list[dict[str, Any]], bridge_checks=()
 ) -> dict[str, Any]:
     total_minutes = (datetime.fromisoformat(nodes[-1]["arrivalTime"]) - departure).total_seconds() / 60
     speeds = [float(item["recommendedSpeedKmh"]) for item in segments]
     ukcs = [float(item["ukcM"]) for item in segments if item["ukcM"] is not None]
-    evaluated = [nodes[0], *segments]
+    evaluated = [nodes[0], *segments, *bridge_checks]
     warning_count = sum(item["status"] == "WARNING" for item in evaluated)
     restricted_count = sum(item["status"] == "RESTRICTED" for item in evaluated)
     insufficient_count = sum(item["status"] == "INSUFFICIENT_DATA" for item in evaluated)
@@ -511,9 +539,8 @@ def run_simulation(
         speed_step=speed_step,
         water_level_provider=context.water_level if context else get_water_level,
     )
-    summary = build_simulation_summary(
-        route=route, departure=departure_time, segments=segments, nodes=nodes
-    )
+    bridge_checks = context.bridge_checks(nodes, departure_time) if context else []
+    summary = build_simulation_summary(route=route, departure=departure_time, segments=segments, nodes=nodes, bridge_checks=bridge_checks)
     simulation_id = f"sim-{uuid.uuid4().hex[:12]}"
     result = {
         "id": simulation_id,
@@ -535,6 +562,7 @@ def run_simulation(
         "timeline": build_journey_timeline(nodes),
         "speedProfile": build_speed_profile(segments),
         "warnings": build_warnings(segments),
+        "bridgeChecks": bridge_checks,
         "summary": summary,
         "configuration": {
             "requiredUKC": required_ukc,
@@ -553,15 +581,16 @@ def run_simulation(
     }
     if context:
         from .journey_context import NOTICE
-        result.update(model=forecast_run["modelName"], dataMode="LIVE_WITH_ASSUMPTIONS", dataNotice=NOTICE,
+        result.update(model=forecast_run["modelName"], dataMode="LIVE_WITH_ASSUMPTIONS", dataNotice=route.get("dataNotice", NOTICE),
                       forecastIssue=context.snapshot.issue, assumptionVersion=route["assumptionVersion"], contextVersion=context.version)
         if context.snapshot.historical:
             result["dataMode"] = "HISTORICAL_WITH_ASSUMPTIONS"
         result["dataQuality"] = {"forecast": "MODEL" if not context.snapshot.issue else "UNAVAILABLE",
-                                 "bathymetry": "ASSUMED", "vessel": vessel["dataSource"],
+                                 "bathymetry": route["bathymetrySource"], "vessel": vessel["dataSource"],
                                  "squat": "ASSUMED_FORMULA", "ukcRule": "LOWER_BOUND_SCENARIO"}
         for item in [*segments, *nodes]:
             item["dataMode"] = result["dataMode"]
+            item["bathymetrySource"] = route["bathymetrySource"]
     return result
 
 

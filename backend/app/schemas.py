@@ -256,6 +256,7 @@ class RouteOut(ORMModel):
 
 
 class ModelOut(ORMModel):
+    forecast_scope: str = "monitoring"
     activation_allowed: bool = True
     activation_blocked_reason: str | None = None
     simulation_compatible: bool = False
@@ -319,6 +320,24 @@ class MetricOut(ORMModel):
     r2: float | None = None
 
 
+class JourneyVesselParameters(BaseModel):
+    """Operator inputs for one journey scenario; never update the saved vessel."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    lengthM: float = Field(gt=0)
+    widthM: float = Field(gt=0)
+    draftM: float = Field(gt=0, le=20)
+    speedKmh: float = Field(gt=0, le=100)
+    airDraftM: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def validate_dimensions(self):
+        if self.widthM > self.lengthM:
+            raise ValueError("Chiều rộng tàu không được lớn hơn chiều dài.")
+        return self
+
+
 class DecisionRequest(BaseModel):
     route_id: str = Field(min_length=1, max_length=64)
     vessel_id: str = Field(min_length=1, max_length=64)
@@ -347,6 +366,15 @@ class DecisionRequest(BaseModel):
         return self
 
 
+class SimulationDecisionRequest(DecisionRequest):
+    route_id: Literal["r1"] = "r1"
+    fill_bed_gaps: bool = True
+    check_bridges: bool = False
+    speed_step_kmh: float = Field(default=2.0, ge=0.5, le=5)
+    context_version: str | None = Field(default=None, max_length=64)
+    vessel_parameters: JourneyVesselParameters | None = None
+
+
 class JourneyCheckOut(BaseModel):
     waypoint: str
     arrival_at: datetime
@@ -365,6 +393,7 @@ class JourneyCheckOut(BaseModel):
     assessment_level_m: float | None = None
     assessment_bed_elevation_m: float | None = None
     context_version: str | None = None
+    bridge_check: dict[str, Any] | None = None
 
 
 class DecisionOptionOut(BaseModel):
@@ -390,6 +419,7 @@ class DecisionRunOut(BaseModel):
     status: str
     selected_departure_at: datetime | None = None
     selected_eta_at: datetime | None = None
+    comparison_departure_at: datetime | None = None
     explanations: list[str] = Field(default_factory=list)
     options: list[DecisionOptionOut] = Field(default_factory=list)
     error_message: str | None = None
@@ -421,6 +451,7 @@ class PipelineStatusOut(BaseModel):
 
 
 class DashboardOut(BaseModel):
+    simulation_forecast_run: ForecastRunOut | None = None
     generated_at: datetime
     data_mode: str
     stations: list[StationOut]

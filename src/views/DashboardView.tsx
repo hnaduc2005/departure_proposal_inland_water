@@ -3,11 +3,13 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, Legend, Ca
 import { RefreshCw } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { MapView } from '../components/MapView';
-import { api, decisionStatusLabel, formatDateTime, formatTime, type Dashboard, type Readiness } from '../services/api';
+import { api, decisionStatusLabel, formatDateTime, formatTime, type Dashboard, type DecisionRun, type Readiness } from '../services/api';
+import { departureWindow, displayedOption, useSimulatedDepartures, type DepartureScenario } from '../hooks/useSimulatedDepartures';
+import { simulationApi } from '../services/simulationApi';
 
 const COLORS = ['#0284C7', '#0891B2', '#D97706', '#16A34A', '#7C3AED'];
 
-export const DashboardView: React.FC = () => {
+export const DashboardView: React.FC<{ lastComparison: DecisionRun | null; onCompare: () => void }> = ({ lastComparison, onCompare }) => {
   const [data, setData] = useState<Dashboard | null>(null);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [error, setError] = useState('');
@@ -34,8 +36,21 @@ export const DashboardView: React.FC = () => {
     () => (data?.observation_series ?? []).map((point) => ({ ...point, time: formatTime(String(point.timestamp)) })),
     [data],
   );
-  const decision = data?.latest_decision;
-  const selected = decision?.options.find((option) => option.rank === 1);
+  const [defaults, setDefaults] = useState<DepartureScenario | null>(null);
+  const [configIssue, setConfigIssue] = useState('');
+  const forecastId = data?.simulation_forecast_run?.id;
+  const previous = lastComparison?.forecast?.mode === 'HISTORICAL' || (forecastId && lastComparison?.forecast_run_id === forecastId) ? lastComparison : null;
+  useEffect(() => {
+    let active = true;
+    if (previous || !data) return;
+    setDefaults(null); setConfigIssue('');
+    simulationApi.getConfig().then(next => { if (active) setDefaults(next.defaults); },
+      reason => { if (active) setConfigIssue(reason instanceof Error ? reason.message : 'Không tải được kịch bản.'); });
+    return () => { active = false; };
+  }, [previous, forecastId, !!data]);
+  const comparison = useSimulatedDepartures(!previous && defaults?.vesselId ? departureWindow(defaults) : null);
+  const decision = previous ?? comparison.result;
+  const selected = displayedOption(decision);
 
   const runPipeline = async () => {
     setRunning(true);
@@ -53,7 +68,7 @@ export const DashboardView: React.FC = () => {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h2 className="page-title">Hệ thống hỗ trợ xác định thời điểm khởi hành</h2>
+          <h2 className="page-title">Tổng quan</h2>
           <p className="page-subtitle">Dữ liệu quan trắc, dự báo và đánh giá hành trình trên mạng đường thủy Đồng bằng sông Cửu Long</p>
         </div>
         <div className="button-row">
@@ -91,9 +106,14 @@ export const DashboardView: React.FC = () => {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div className="card" style={{ border: '1px solid #BAE6FD', backgroundColor: '#F0F9FF' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span className="kpi-label" style={{ color: '#0369A1' }}>Khuyến nghị gần nhất</span><StatusBadge type={selected?.status ?? 'Warning'} label={decisionStatusLabel(selected?.status ?? decision?.status ?? 'Chưa đánh giá')} /></div>
-            <div style={{ fontSize: '2.2rem', fontWeight: 800, color: '#0284C7', margin: '10px 0' }}>{formatTime(decision?.selected_departure_at)}</div>
-            <p style={{ fontSize: '.8rem', color: 'var(--text-secondary)' }}>{selected ? `ETA ${formatTime(selected.eta_at)} · dự trữ nhỏ nhất ${selected.minimum_safety_margin_m?.toFixed(2) ?? '—'} m · điểm giới hạn ${selected.bottleneck_name ?? '—'}.` : decision?.explanations[0] ?? 'Chưa có kết quả; cần dự báo và cấu hình ngưỡng tuyến trước khi đánh giá.'}</p>
+            <div className="section-heading"><span className="kpi-label">Khởi hành theo mô phỏng</span>
+              {selected && <StatusBadge type={selected.status} label={decisionStatusLabel(selected.status)} />}</div>
+            <h3>{selected?.feasible ? formatDateTime(selected.departure_at) : selected ? 'Hoãn khởi hành'
+              : decision || configIssue || comparison.error ? 'Chưa đủ dữ liệu để chọn giờ' : 'Đang tính đề xuất…'}</h3>
+            <p>{selected ? `${selected.feasible ? 'ETA ' + formatDateTime(selected.eta_at) : 'Giờ mô phỏng gần ngưỡng nhất ' + formatDateTime(selected.departure_at)} · dự trữ nhỏ nhất ${selected.minimum_safety_margin_m?.toFixed(2)} m tại ${selected.bottleneck_name}.`
+              : configIssue || comparison.error || decision?.explanations.at(-1)}</p>
+            {decision?.forecast?.mode === 'HISTORICAL' && <p>Kịch bản tái dựng lịch sử.</p>}
+            <button className="btn-secondary" onClick={onCompare}>So sánh giờ khởi hành</button>
           </div>
           <div className="card"><h3 className="card-title">Trạng thái hệ thống</h3><div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '.85rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Bộ lập lịch</span><StatusBadge type={data?.pipeline_status.scheduler_running ? 'Normal' : 'Warning'} label={data?.pipeline_status.scheduler_running ? 'Đang chạy' : 'Đang tắt'} /></div>
