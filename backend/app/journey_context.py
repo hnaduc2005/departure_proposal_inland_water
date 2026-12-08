@@ -23,6 +23,7 @@ from .mock_journey_data import NODES, SEGMENTS
 from .models import ForecastRun, ForecastValue, ModelVersion, Route, Station, SystemSetting, Vessel
 from .schemas import JourneyVesselParameters
 from .lstm2_route_runtime import ENGINE_NAME as HYBRID_ENGINE_NAME, RouteTidalField, required_station_ids
+from .lag_weight_interpolation import METHOD_NAME as LAG_WEIGHT_METHOD, load_lag_weight_interpolation
 
 ASSUMED_BED_DEEPENING_M = 2.3
 
@@ -159,6 +160,9 @@ class ForecastSnapshot:
                 self.field = RouteTidalField(diagnostics["route_field"])
             except (KeyError, TypeError, ValueError):
                 field_issue = "Thiếu hoặc sai cấu hình nội suy đã lưu trong lượt dự báo."
+        # Optional Delft-calibrated interior method; it falls back to the tidal field
+        # per reading (flood season, forecast edges), so it never removes a result.
+        self.lag_weight = load_lag_weight_interpolation() if self.field else None
         self.series: dict[str, list[tuple[datetime, float, float | None, float | None]]] = {}
         self.times: dict[str, list[datetime]] = {}
         self.stations = {row.id: row for row in db.scalars(select(Station).where(Station.active.is_(True)))}
@@ -210,7 +214,9 @@ class ForecastSnapshot:
             "status": run.status.upper() if run else "UNAVAILABLE", "dataSource": "MODEL",
             "sourceStations": [self.stations[s].name for s in self.required_stations if s in self.stations],
             "available": self.issue is None, "unavailableReason": self.issue,
-            "spatialMethod": "TIDAL_AMPLITUDE_PHASE_RESIDUAL_1D" if self.field else "IDW_1_D2",
+            "spatialMethod": (LAG_WEIGHT_METHOD if self.lag_weight else "TIDAL_AMPLITUDE_PHASE_RESIDUAL_1D") if self.field else "IDW_1_D2",
+            "spatialFallbackMethod": "TIDAL_AMPLITUDE_PHASE_RESIDUAL_1D" if self.lag_weight else None,
+            "interiorCalibration": self.lag_weight.metadata if self.lag_weight else None,
             "assessmentBasis": "RESEARCH_ENVELOPE" if self.field else "LOWER_BOUND",
             "interiorCoverageVerified": False if self.field else None,
         }
@@ -261,7 +267,18 @@ class ForecastSnapshot:
             position = self.field.project(node["latitude"], node["longitude"])
             if left is None or right is None or position is None:
                 return missing
-            return self.field.reading(position, target, left, right)
+            tidal = self.field.reading(position, target, left, right)
+            if self.lag_weight is None:
+                return tidal
+            def value_at(station_id, when):
+                values = self._station_reading(station_id, utc(when))
+                if values is None or offsets is None:
+                    return values
+                if station_id not in offsets:
+                    return None
+                return tuple(None if value is None else value + offsets[station_id] for value in values)
+            result, _method = self.lag_weight.reading(position, self.field.length_km, target, value_at, tidal)
+            return result
         weighted = [0.0, 0.0, 0.0]
         bounds_valid = [True, True, True]
         total = 0.0
