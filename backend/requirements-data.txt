@@ -3,3 +3,4 @@ numpy>=2.0,<3
 requests>=2.32,<3
 pyshp>=2.3,<3
 rasterio>=1.4,<2
+netCDF4>=1.7,<2

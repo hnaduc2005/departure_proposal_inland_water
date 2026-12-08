@@ -106,6 +106,19 @@ Khi tắt ghép khảo sát bằng `simulation_survey.json: enabled=false`, ch�
 
 Phương án đạt UKC nhưng có dự trữ dưới 0,15 m hoặc cần giảm tốc mang trạng thái `caution` (đạt có cảnh báo), vẫn đủ điều kiện xếp hạng. Phân tích và đề xuất giữ cảnh báo từ engine mô phỏng thay vì hiển thị mọi phương án đạt bằng cùng màu xanh.
 
+### Nội suy giữa tuyến theo trọng số – độ trễ (hiệu chỉnh từ Delft3D)
+
+Khi `backend/data/interpolation/lag_weight_config.json` có `enabled: true`, mực nước tại nút trung gian của tuyến r1 tính bằng
+
+`η(x,t) = w_CĐ(x)·η_CĐ(t − τ_CĐ(x)) + w_CT(x)·η_CT(t − τ_CT(x))`, với `w_CĐ + w_CT = 1`,
+
+đầu vào là chính dự báo LSTM 2 trạm, nên pipeline vẫn tự chạy, không cần dữ liệu ngoài hằng ngày. Tham số theo từng km nằm trong `route_interp_params_r1_delft_dec2025.json`, tạo bằng `python -m backend.scripts.calibrate_lag_weight_from_delft` từ 15 file Delft3D FM công khai (`marinemekong.com/data/delft_daily_nc/delft_20251208..22.nc`).
+
+- Nhãn thời gian file Delft trễ khoảng 7 giờ so với quan trắc MRC (tương quan âm theo nhãn gốc, 0,94–0,99 sau khi dịch). Script mặc định `--time-shift-hours -7`; kiểm tra lại với file mới.
+- Thử nghiệm trong mô hình (fit 7 ngày, kiểm tra 8 ngày): RMSE trung bình dọc tuyến 0,058 m, so với 0,159 m của trường triều biên độ/pha.
+- Chưa có trạm đo trên tuyến để kiểm chứng (`real_world_interior_validation: false`). Tham số chỉ đại diện tháng 12, mực nước nền Châu Đốc 1,33–1,89 m. Khi mực nước nền Châu Đốc (trung bình ±12,5 giờ của dự báo) vượt `max_subtidal_chau_doc_m`, hoặc gần hai đầu khung dự báo không đủ dữ liệu, nút đó tự dùng lại trường triều cũ. Biên trên/dưới cộng thêm chênh lệch giữa hai phương pháp, như cách làm hiện có.
+- Metadata dự báo trả `spatialMethod: LAG_WEIGHT_DELFT_CALIBRATED`, `spatialFallbackMethod` và `interiorCalibration`. Đặt `enabled: false` để quay về hành vi cũ.
+
 ### API và đồng bộ mô phỏng
 
 - `GET /api/simulation/config`: tuyến giả định, phương tiện được cấu hình, lượt dự báo của model đang kích hoạt và lỗi nguồn dữ liệu hiện tại.
