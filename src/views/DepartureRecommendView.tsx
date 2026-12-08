@@ -4,6 +4,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { VesselSource } from '../components/VesselSource';
 import { VesselParametersForm } from '../components/VesselParametersForm';
 import { DepartureOptionsTable } from '../components/DepartureOptionsTable';
+import { MarineMekongDataReader } from '../components/MarineMekongDataReader';
 import { parseVesselParameters, sameVesselParameters, vesselParametersDraft, type VesselParametersDraft } from '../services/vesselParameters';
 import { departureWindow, displayedOption, useSimulatedDepartures, type DepartureScenario } from '../hooks/useSimulatedDepartures';
 import { decisionStatusLabel, formatDateTime, type DecisionOption, type DecisionRun, type SimulationDecisionRequest } from '../services/api';
@@ -197,6 +198,8 @@ export function DepartureRecommendView({ scenario, onCompared }: { scenario: Dep
       <VesselParametersForm vessel={vessel} value={vesselDraft} onChange={value => { clear(); setVesselDraft(value); }} disabled={running} />
       {!vesselDraft && <VesselSource url={vessel?.sourceUrl} note={vessel?.sourceNote} />}
     </form>
+
+    <MarineMekongDataReader />
 
   </div>;
 }
