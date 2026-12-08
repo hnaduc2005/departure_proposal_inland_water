@@ -8,13 +8,13 @@ import { createServer } from 'vite';
 
 let server;
 let lib;
-let MarineMekongDataReader;
+let reader;
 
 before(async () => {
   server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, entries: [] },
     server: { middlewareMode: true, ws: false, watch: null } });
   lib = await server.ssrLoadModule('/src/services/marineMekongData.ts');
-  ({ MarineMekongDataReader } = await server.ssrLoadModule('/src/components/MarineMekongDataReader.tsx'));
+  reader = await server.ssrLoadModule('/src/components/MarineMekongDataReader.tsx');
 });
 after(async () => { await server?.close(); });
 
@@ -53,10 +53,14 @@ test('marinemekong .dat (prefix + base64 + gzip JSON) decodes and samples the ne
   await assert.rejects(() => lib.decodeMarineDat('c!!!not-base64'), /base64/);
 });
 
-test('the viewer states that files feed no calculation', () => {
-  const html = renderToStaticMarkup(createElement(MarineMekongDataReader));
+test('header button picks files and the result card states that files feed no calculation', () => {
+  const button = renderToStaticMarkup(createElement(reader.MarineMekongPickButton, { onPick: () => {}, reading: false }));
+  assert.match(button, /accept=".csv,.dat,.nc"/);
+  assert.match(button, /Đọc dữ liệu marinemekong/);
+  const empty = { summary: null, reading: false, error: '', fileName: '' };
+  assert.equal(renderToStaticMarkup(createElement(reader.MarineMekongResultCard, { state: empty, onClose: () => {} })), '');
+  const html = renderToStaticMarkup(createElement(reader.MarineMekongResultCard, { state: { ...empty, error: 'x', fileName: 'a.nc' }, onClose: () => {} }));
   assert.match(html, /không dùng trong dự báo, mô phỏng hay xếp hạng đề xuất/);
-  assert.match(html, /accept=".csv,.dat,.nc"/);
 });
 
 const delftFile = process.env.DELFT_TEST_FILE;
