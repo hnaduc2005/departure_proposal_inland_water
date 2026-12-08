@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "parameter_file": "route_interp_params_r1_delft_dec2025.json",
+  "max_subtidal_chau_doc_m": 1.9,
+  "subtidal_window_h": 12.5,
+  "note": "Delft3D calibration 08-22/12/2025 (Chau Doc subtidal level 1.33-1.89 m from MRC). Above max_subtidal_chau_doc_m (rising flood) or near forecast edges the tidal amplitude/phase field is used. Levels below 1.33 m are an extrapolation toward drier conditions. Set enabled=false to restore the previous behaviour.",
+  "calibration_subtidal_chau_doc_range_m": [
+    1.33,
+    1.89
+  ]
+}
