@@ -4,7 +4,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { VesselSource } from '../components/VesselSource';
 import { VesselParametersForm } from '../components/VesselParametersForm';
 import { DepartureOptionsTable } from '../components/DepartureOptionsTable';
-import { MarineMekongDataReader } from '../components/MarineMekongDataReader';
+import { MarineMekongPickButton, MarineMekongResultCard, useMarineMekongReader } from '../components/MarineMekongDataReader';
 import { parseVesselParameters, sameVesselParameters, vesselParametersDraft, type VesselParametersDraft } from '../services/vesselParameters';
 import { departureWindow, displayedOption, useSimulatedDepartures, type DepartureScenario } from '../hooks/useSimulatedDepartures';
 import { decisionStatusLabel, formatDateTime, type DecisionOption, type DecisionRun, type SimulationDecisionRequest } from '../services/api';
@@ -29,6 +29,7 @@ export function DepartureRecommendView({ scenario, onCompared }: { scenario: Dep
   const [configAttempt, setConfigAttempt] = useState(0);
   const [error, setError] = useState('');
   const { result, running, error: comparisonError } = useSimulatedDepartures(request, revision);
+  const marine = useMarineMekongReader();
   useEffect(() => { if (result) onCompared(result); }, [result, onCompared]);
 
   useEffect(() => {
@@ -127,6 +128,7 @@ export function DepartureRecommendView({ scenario, onCompared }: { scenario: Dep
             {best?.status === 'caution' && <StatusBadge type="caution" label={decisionStatusLabel('caution')} />}
           </div>
           <div className="departure-actions">
+            <MarineMekongPickButton onPick={file => void marine.pick(file)} reading={marine.state.reading} />
             <a className="btn-secondary" href="#departure-scenario">Đổi thông số</a>
             {best && <button type="button" className="btn-primary" onClick={() => replay(best)}>
               <Play size={16} aria-hidden="true" /> {best.feasible ? 'Mô phỏng ưu tiên #1' : 'Mô phỏng giờ tham khảo'}
@@ -168,6 +170,8 @@ export function DepartureRecommendView({ scenario, onCompared }: { scenario: Dep
       </details>}
     </section>
 
+    <MarineMekongResultCard state={marine.state} onClose={marine.clear} />
+
     {result && <DepartureOptionsTable result={result} onReplay={replay} />}
 
     <form id="departure-scenario" className="card" onSubmit={event => { event.preventDefault(); search(); }} noValidate>
@@ -199,7 +203,6 @@ export function DepartureRecommendView({ scenario, onCompared }: { scenario: Dep
       {!vesselDraft && <VesselSource url={vessel?.sourceUrl} note={vessel?.sourceNote} />}
     </form>
 
-    <MarineMekongDataReader />
 
   </div>;
 }
