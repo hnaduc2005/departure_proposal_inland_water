@@ -53,14 +53,15 @@ test('marinemekong .dat (prefix + base64 + gzip JSON) decodes and samples the ne
   await assert.rejects(() => lib.decodeMarineDat('c!!!not-base64'), /base64/);
 });
 
-test('header button picks files and the result card states that files feed no calculation', () => {
+test('header button picks files and the result card renders only after a pick', () => {
   const button = renderToStaticMarkup(createElement(reader.MarineMekongPickButton, { onPick: () => {}, reading: false }));
   assert.match(button, /accept=".csv,.dat,.nc"/);
   assert.match(button, /Đọc dữ liệu marinemekong/);
   const empty = { summary: null, reading: false, error: '', fileName: '' };
   assert.equal(renderToStaticMarkup(createElement(reader.MarineMekongResultCard, { state: empty, onClose: () => {} })), '');
   const html = renderToStaticMarkup(createElement(reader.MarineMekongResultCard, { state: { ...empty, error: 'x', fileName: 'a.nc' }, onClose: () => {} }));
-  assert.match(html, /không dùng trong dự báo, mô phỏng hay xếp hạng đề xuất/);
+  assert.match(html, /a\.nc/);
+  assert.doesNotMatch(html, /marine-reader-notice/);
 });
 
 const delftFile = process.env.DELFT_TEST_FILE;
