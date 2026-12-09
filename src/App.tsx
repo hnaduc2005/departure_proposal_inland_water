@@ -105,7 +105,7 @@ export const App: React.FC = () => {
         <Header navigationOpen={navigationOpen} onToggleNavigation={() => setNavigationOpen((open) => !open)} />
         {/* Keep the lightweight recommendation form and its in-flight comparison
             alive while the simulator is open, including navigation via Sidebar. */}
-        {recommendationVisited && <div hidden={activePage !== 'recommendation'}>
+        {recommendationVisited && <div className="page-host" hidden={activePage !== 'recommendation'}>
           <ViewBoundary key={modelRevision}><Suspense fallback={<div className="page-container"><div className="card">Đang tải đề xuất…</div></div>}>
             <DepartureRecommendView scenario={departureScenario} onCompared={setLastComparison} />
           </Suspense></ViewBoundary>

@@ -5,7 +5,6 @@ import { decodeMarineDat, detectKind, summarizeDat, summarizeDelft, summarizeImp
 import './MarineMekongDataReader.css';
 
 const MAX_BYTES = 60 * 1024 * 1024;
-const NOTICE = 'Chỉ đọc và hiển thị trên trình duyệt. Tệp không được tải lên máy chủ và không dùng trong dự báo, mô phỏng hay xếp hạng đề xuất.';
 const number = (value: number | null, digits = 2) => value === null ? '—' : value.toLocaleString('vi-VN', { maximumFractionDigits: digits });
 
 async function readFile(file: File): Promise<MarineSummary> {
@@ -43,7 +42,7 @@ export function useMarineMekongReader() {
 
 /** Header button that opens the file picker directly. */
 export function MarineMekongPickButton({ onPick, reading }: { onPick: (file: File | undefined) => void; reading: boolean }) {
-  return <label className={`btn-secondary marine-reader-pick${reading ? ' is-disabled' : ''}`} title={NOTICE}>
+  return <label className={`btn-secondary marine-reader-pick${reading ? ' is-disabled' : ''}`}>
     <input type="file" accept=".csv,.dat,.nc" disabled={reading} aria-label="Đọc dữ liệu marinemekong"
       onChange={event => { onPick(event.target.files?.[0]); event.target.value = ''; }} />
     <FileSearch size={16} aria-hidden="true" /> {reading ? 'Đang đọc…' : 'Đọc dữ liệu marinemekong'}
@@ -60,7 +59,6 @@ export function MarineMekongResultCard({ state, onClose }: { state: MarineReader
       <span className="departure-muted">{state.fileName}</span>
       <button type="button" className="marine-reader-clear" onClick={onClose} aria-label="Đóng dữ liệu marinemekong"><X size={16} aria-hidden="true" /></button>
     </div>
-    <p className="marine-reader-notice" role="note">{NOTICE}</p>
     {state.reading && <p className="departure-muted" role="status">Đang đọc tệp…</p>}
     {state.error && <p className="settings-notice-error marine-reader-error" role="alert">{state.error}</p>}
     {summary && <div className="marine-reader-result">
